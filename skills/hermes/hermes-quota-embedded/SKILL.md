@@ -10,7 +10,7 @@ description: "查配额/额度监控时必用。token-stats内置化架构与排
 - 服务形态：Hermes 统一插件（Unified Agent+Desktop Plugin），代码收敛在 `~/.hermes/plugins/token-stats/`：后端位于 `dashboard/plugin_api.py`（FastAPI 路由挂载在 `/api/plugins/token-stats/`），桌面端 UI 位于 `desktop/plugin.js`（由桌面端统一插件机制自动映射至 `desktop-plugins/token-stats/`，Settings -> Plugins 呈现为单一包）；并在 `__init__.py` 注册 `/quota` 会话内斜杠指令（支持 `/quota` 或 `/quota refresh`）。
 - 前端：经 `ctx.rest('/quota')` 命名空间门读取，无 CORS/固定端口依赖。支持状态栏 Chip（含 Popover）、左侧导航栏 Pulse 入口（`SIDEBAR_NAV_AREA`）、独立全景看板（`ROUTES_AREA: /quota`）与命令面板（`PALETTE_AREA`）；基于 `ctx.storage` 实现时间格式（相对/绝对）与左侧导航栏配额入口开关持久化（默认隐藏侧栏入口，避免误认为 Hermes 原生自带，用户可在状态栏 Popover 底部或看板一键启闭并热生效）。
 - 多账号与待机账号重置监控（2026-09-07 升级）：多账号凭据池在 Popover 列表和 /quota 看板卡片均直接内联展示各个账号（包括非活跃/待机轮询账号）独立的 5h 滚动与周配额重置倒计时（支持 compact 紧凑与相对/绝对格式），并支持点击任意账号卡片将核心指标大卡（进度条、绝对时刻）切换为该账号的待机聚焦预览。
-- 数据聚合：直连 Google Antigravity 官方配额，并集成 WorkBuddy (workbuddy2api 8787 端口) 本地网关无感探测。
+- 数据聚合：支持 **Magpie Antigravity 插件**（解析 `%LOCALAPPDATA%\magpie\logs\app.log` 中 `[agy-bridge]` `model_usage` 实时统计今日调用/输入/缓存命中/输出/思考 Token，无 CPA 凭据时返回 `status=ok`, `googleQuotaAvailable=false` 不误报降级）、直连 Google Antigravity 官方配额（有 `EasyCLIProxyAPI` `antigravity-*.json` 时），以及 WorkBuddy (workbuddy2api 8787 端口) 本地网关无感探测。
 
 ## 积分显示：精确优先（2026-09-18 用户要求，改动必读）
 

@@ -138,6 +138,15 @@ function fmtExactCredits(num) {
   return text === '' ? '0' : text
 }
 
+function fmtCompactTokens(num) {
+  if (num == null) return '0'
+  const v = Number(num)
+  if (!Number.isFinite(v) || v <= 0) return '0'
+  if (v >= 1e6) return `${(v / 1e6).toFixed(2).replace(/\.?0+$/, '')}M`
+  if (v >= 1e3) return `${(v / 1e3).toFixed(1).replace(/\.?0+$/, '')}K`
+  return String(Math.round(v))
+}
+
 // WorkBuddy 频率限制行：只呈现真实观测值，不虚构阈值/百分比
 function RateLimitRow({ rl, compact }) {
   if (!rl) return null
@@ -303,6 +312,9 @@ function AntigravityQuotaChip({ ctx }) {
     claude5h: 100,
     claudeWeekly: 100,
     workbuddy: { status: 'offline', statusLabel: '未启动', rateLimit: null },
+    googleQuotaAvailable: true,
+    magpie: null,
+    mode: 'cpa',
   })
 
   const toggleFormat = (e) => {
@@ -336,6 +348,9 @@ function AntigravityQuotaChip({ ctx }) {
           claude5h: data.claudeQuota5h != null ? Math.round(data.claudeQuota5h) : 100,
           claudeWeekly: data.claudeQuotaWeekly != null ? Math.round(data.claudeQuotaWeekly) : 100,
           workbuddy: data.workbuddy || { status: 'offline', statusLabel: '未启动', rateLimit: null },
+          googleQuotaAvailable: data.googleQuotaAvailable !== false,
+          magpie: data.magpie || null,
+          mode: data.mode || 'cpa',
           degraded: !!data.degraded,
           degradedReason: data.degradedReason || '',
         })
@@ -399,44 +414,72 @@ function AntigravityQuotaChip({ ctx }) {
                 className: 'w-1.5 h-1.5 rounded-full bg-amber-400 shadow-sm shadow-amber-400/50 animate-pulse shrink-0',
                 title: '⚠️ 降级模式：Google 配额不可用（当前为缓存快照）',
               }),
-            jsxs('span', {
-              className: 'inline-flex items-baseline gap-0.5',
-              children: [
-                jsx('span', {
-                  className: 'text-[10px] font-sans font-medium text-(--ui-text-secondary)',
-                  children: '5h',
+            quotaData.googleQuotaAvailable === false
+              ? jsxs('span', {
+                  className: 'inline-flex items-baseline gap-1',
+                  title: quotaData.magpie?.note || 'Magpie Antigravity 插件托管（无剩余配额接口）',
+                  children: [
+                    jsx('span', {
+                      className: cn(
+                        'w-1.5 h-1.5 rounded-full self-center shrink-0',
+                        quotaData.magpie?.status === 'online' ? 'bg-emerald-400' : 'bg-zinc-500'
+                      ),
+                    }),
+                    jsx('span', {
+                      className: 'text-[10px] font-sans font-medium text-(--ui-text-secondary)',
+                      children: 'agy',
+                    }),
+                    jsx('span', {
+                      className: 'font-mono font-bold tracking-tight text-emerald-400',
+                      children: `${quotaData.magpie?.today?.calls ?? 0}次`,
+                    }),
+                    (quotaData.magpie?.today?.totalTokens ?? 0) > 0 &&
+                      jsx('span', {
+                        className: 'text-[10px] font-mono text-(--ui-text-tertiary)',
+                        children: fmtCompactTokens(quotaData.magpie.today.totalTokens),
+                      }),
+                  ],
+                })
+              : jsxs('span', {
+                  className: 'inline-flex items-baseline gap-0.5',
+                  children: [
+                    jsx('span', {
+                      className: 'text-[10px] font-sans font-medium text-(--ui-text-secondary)',
+                      children: '5h',
+                    }),
+                    jsx('span', {
+                      className: 'text-[10px] text-(--ui-text-quaternary) font-mono',
+                      children: ':',
+                    }),
+                    jsxs('span', {
+                      className: cn('font-mono font-bold tracking-tight', getTextColor(quotaData.quota5h)),
+                      children: [quotaData.quota5h, '%'],
+                    }),
+                  ],
                 }),
+              quotaData.googleQuotaAvailable !== false &&
                 jsx('span', {
-                  className: 'text-[10px] text-(--ui-text-quaternary) font-mono',
-                  children: ':',
+                  className: 'text-[10px] text-white/15 select-none font-mono mx-0.5',
+                  children: '·',
                 }),
+              quotaData.googleQuotaAvailable !== false &&
                 jsxs('span', {
-                  className: cn('font-mono font-bold tracking-tight', getTextColor(quotaData.quota5h)),
-                  children: [quotaData.quota5h, '%'],
+                  className: 'inline-flex items-baseline gap-0.5',
+                  children: [
+                    jsx('span', {
+                      className: 'text-[10px] font-sans font-medium text-(--ui-text-secondary)',
+                      children: '周',
+                    }),
+                    jsx('span', {
+                      className: 'text-[10px] text-(--ui-text-quaternary) font-mono',
+                      children: ':',
+                    }),
+                    jsxs('span', {
+                      className: cn('font-mono font-bold tracking-tight', getTextColor(quotaData.quotaWeekly)),
+                      children: [quotaData.quotaWeekly, '%'],
+                    }),
+                  ],
                 }),
-              ],
-            }),
-              jsx('span', {
-                className: 'text-[10px] text-white/15 select-none font-mono mx-0.5',
-                children: '·',
-              }),
-              jsxs('span', {
-                className: 'inline-flex items-baseline gap-0.5',
-                children: [
-                  jsx('span', {
-                    className: 'text-[10px] font-sans font-medium text-(--ui-text-secondary)',
-                    children: '周',
-                  }),
-                  jsx('span', {
-                    className: 'text-[10px] text-(--ui-text-quaternary) font-mono',
-                    children: ':',
-                  }),
-                  jsxs('span', {
-                    className: cn('font-mono font-bold tracking-tight', getTextColor(quotaData.quotaWeekly)),
-                    children: [quotaData.quotaWeekly, '%'],
-                  }),
-                ],
-              }),
               // WorkBuddy 本地反代感知微胶囊（仅当在线时紧凑展示，降级/限频优先预警）
               quotaData.workbuddy?.status === 'online' &&
                 jsx('span', {
@@ -533,11 +576,17 @@ function AntigravityQuotaChip({ ctx }) {
                   jsx('span', {
                     className: cn(
                       'px-1.5 py-0.5 text-[0.625rem] font-medium rounded-md border',
-                      quotaData.plan === 'Google AI Pro'
+                      quotaData.googleQuotaAvailable === false
                         ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                        : 'bg-white/10 text-zinc-300 border-white/10'
+                        : quotaData.plan === 'Google AI Pro'
+                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                          : 'bg-white/10 text-zinc-300 border-white/10'
                     ),
-                    children: quotaData.plan === 'Google AI Pro' ? 'Pro 订阅' : '标准方案',
+                    children: quotaData.googleQuotaAvailable === false
+                      ? 'Magpie 托管'
+                      : quotaData.plan === 'Google AI Pro'
+                        ? 'Pro 订阅'
+                        : '标准方案',
                   }),
                   justUpdated
                     ? jsxs('span', {
@@ -610,29 +659,38 @@ function AntigravityQuotaChip({ ctx }) {
                   }),
                   jsx('span', {
                     className: 'text-(--ui-text-tertiary) truncate font-mono text-[11px]',
-                    title: viewingAccount.account,
-                    children: viewingAccount.account,
+                    title: quotaData.googleQuotaAvailable === false
+                      ? (quotaData.magpie?.agyVersion ? `Magpie agy-bridge v${quotaData.magpie.agyVersion}` : 'Magpie (agy-bridge)')
+                      : viewingAccount.account,
+                    children: quotaData.googleQuotaAvailable === false
+                      ? (quotaData.magpie?.agyVersion ? `Magpie · agy v${quotaData.magpie.agyVersion}` : 'Magpie (agy-bridge)')
+                      : viewingAccount.account,
                   }),
                 ],
               }),
               jsxs('div', {
                 className: 'flex items-center gap-1.5 text-[0.625rem]',
                 children: [
-                  viewingAccount.isActive
+                  quotaData.googleQuotaAvailable === false
                     ? jsx('span', {
-                        className: 'text-emerald-400/90 font-mono',
-                        children: '● 当前活跃路由',
+                        className: 'text-(--ui-text-tertiary) font-mono',
+                        children: '无剩余配额接口',
                       })
-                    : jsxs('button', {
-                        type: 'button',
-                        onClick: () => {
-                          setSelectedEmail(activeAccountObj.account)
-                          haptic?.('tap')
-                        },
-                        title: '点击切回当前活跃路由账户',
-                        className: 'text-amber-300 hover:text-amber-200 font-mono underline cursor-pointer transition-colors',
-                        children: ['待机预览 (切回活跃)'],
-                      }),
+                    : viewingAccount.isActive
+                      ? jsx('span', {
+                          className: 'text-emerald-400/90 font-mono',
+                          children: '● 当前活跃路由',
+                        })
+                      : jsxs('button', {
+                          type: 'button',
+                          onClick: () => {
+                            setSelectedEmail(activeAccountObj.account)
+                            haptic?.('tap')
+                          },
+                          title: '点击切回当前活跃路由账户',
+                          className: 'text-amber-300 hover:text-amber-200 font-mono underline cursor-pointer transition-colors',
+                          children: ['待机预览 (切回活跃)'],
+                        }),
                   lastSyncTime &&
                     jsxs('span', {
                       className: 'text-(--ui-text-quaternary) font-mono',
@@ -731,6 +789,65 @@ function AntigravityQuotaChip({ ctx }) {
           jsxs('div', {
             className: 'flex flex-col gap-3 py-1',
             children: [
+              quotaData.googleQuotaAvailable === false
+                ? jsxs('div', {
+                    className: 'flex flex-col gap-2',
+                    children: [
+                      jsxs('div', {
+                        className: 'grid grid-cols-3 gap-2 text-center',
+                        children: [
+                          jsxs('div', {
+                            className: 'p-2 rounded-lg bg-black/25 border border-white/5 flex flex-col gap-0.5',
+                            children: [
+                              jsx('span', { className: 'text-[10px] text-(--ui-text-tertiary)', children: '今日调用' }),
+                              jsx('span', {
+                                className: 'font-mono text-xs font-bold text-emerald-400',
+                                children: `${quotaData.magpie?.today?.calls ?? 0} 次`,
+                              }),
+                            ],
+                          }),
+                          jsxs('div', {
+                            className: 'p-2 rounded-lg bg-black/25 border border-white/5 flex flex-col gap-0.5',
+                            children: [
+                              jsx('span', { className: 'text-[10px] text-(--ui-text-tertiary)', children: '缓存命中' }),
+                              jsx('span', {
+                                className: 'font-mono text-xs font-bold text-cyan-400',
+                                children: `${quotaData.magpie?.today?.cacheHitPercent ?? 0}%`,
+                              }),
+                            ],
+                          }),
+                          jsxs('div', {
+                            className: 'p-2 rounded-lg bg-black/25 border border-white/5 flex flex-col gap-0.5',
+                            children: [
+                              jsx('span', { className: 'text-[10px] text-(--ui-text-tertiary)', children: '今日输出' }),
+                              jsx('span', {
+                                className: 'font-mono text-xs font-bold text-zinc-200',
+                                children: fmtCompactTokens((quotaData.magpie?.today?.outputTokens ?? 0) + (quotaData.magpie?.today?.thinkingTokens ?? 0)),
+                              }),
+                            ],
+                          }),
+                        ],
+                      }),
+                      quotaData.magpie?.recent?.model &&
+                        jsxs('div', {
+                          className: 'px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/5 flex items-center justify-between text-[0.6875rem] font-mono',
+                          children: [
+                            jsx('span', {
+                              className: 'text-(--ui-text-secondary) truncate max-w-44',
+                              title: quotaData.magpie.recent.model,
+                              children: quotaData.magpie.recent.model,
+                            }),
+                            jsx('span', {
+                              className: 'text-(--ui-text-tertiary)',
+                              children: `上下文 ${fmtCompactTokens(quotaData.magpie.recent.contextTokens)}`,
+                            }),
+                          ],
+                        }),
+                    ],
+                  })
+                : jsxs('div', {
+                    className: 'flex flex-col gap-3',
+                    children: [
               // 5 小时额度条
               jsxs('div', {
                 className: 'flex flex-col gap-1.5',
@@ -865,6 +982,8 @@ function AntigravityQuotaChip({ ctx }) {
                     }),
                   ],
                 }),
+                    ],
+                  }),
 
               // WorkBuddy 网关探测简卡（含账号与积分）
               jsxs('div', {
@@ -1071,6 +1190,9 @@ function QuotaPage({ ctx }) {
     claude5h: 100,
     claudeWeekly: 100,
     workbuddy: { status: 'offline', statusLabel: '未启动', note: '本地反代服务待机中 (端口 8787)', rateLimit: null },
+    googleQuotaAvailable: true,
+    magpie: null,
+    mode: 'cpa',
   })
 
   const toggleFormat = () => {
@@ -1103,6 +1225,9 @@ function QuotaPage({ ctx }) {
           claude5h: res.claudeQuota5h != null ? Math.round(res.claudeQuota5h) : 100,
           claudeWeekly: res.claudeQuotaWeekly != null ? Math.round(res.claudeQuotaWeekly) : 100,
           workbuddy: res.workbuddy || { status: 'offline', statusLabel: '未启动', note: '本地反代服务待机中', rateLimit: null },
+          googleQuotaAvailable: res.googleQuotaAvailable !== false,
+          magpie: res.magpie || null,
+          mode: res.mode || 'cpa',
           degraded: !!res.degraded,
           degradedReason: res.degradedReason || '',
         })
@@ -1241,8 +1366,133 @@ function QuotaPage({ ctx }) {
         ],
       }),
 
-      // 主卡片 1：Google AI Pro (Antigravity 官方凭据通道)
-      jsxs('div', {
+      // 主卡片 1：Magpie Antigravity 插件 或 Google AI Pro (EasyCLIProxyAPI)
+      data.googleQuotaAvailable === false
+        ? jsxs('div', {
+            className: 'rounded-2xl border border-(--ui-stroke-secondary) bg-(--ui-bg-elevated) p-6 shadow-xl flex flex-col gap-5',
+            children: [
+              jsxs('div', {
+                className: 'flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/5 pb-4',
+                children: [
+                  jsxs('div', {
+                    className: 'flex items-center gap-3',
+                    children: [
+                      jsx('div', {
+                        className: 'w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500/20 to-cyan-500/20 border border-emerald-500/30 flex items-center justify-center text-base',
+                        children: '✨',
+                      }),
+                      jsxs('div', {
+                        children: [
+                          jsxs('div', {
+                            className: 'flex items-center gap-2',
+                            children: [
+                              jsx('h2', {
+                                className: 'text-sm font-semibold text-(--foreground)',
+                                children: 'Magpie (Antigravity 插件)',
+                              }),
+                              jsx('span', {
+                                className: 'px-2 py-0.5 text-[10px] font-mono font-medium rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/20',
+                                children: data.plan || 'Magpie 托管',
+                              }),
+                            ],
+                          }),
+                          jsx('p', {
+                            className: 'text-xs font-mono text-(--ui-text-tertiary)',
+                            children: data.magpie?.recent?.model
+                              ? `最近使用: ${data.magpie.recent.model} (${data.magpie.recent.timeLocal || '--'})`
+                              : '本地 [agy-bridge] 日志观测',
+                          }),
+                        ],
+                      }),
+                    ],
+                  }),
+                  jsxs('div', {
+                    className: 'flex items-center gap-2 text-xs font-mono text-(--ui-text-secondary)',
+                    children: [
+                      jsx('span', {
+                        className: cn(
+                          'w-2 h-2 rounded-full',
+                          data.magpie?.status === 'online' ? 'bg-emerald-400 animate-pulse' : 'bg-zinc-500'
+                        ),
+                      }),
+                      data.magpie?.status === 'online' ? 'Magpie 插件托管中' : '未检测到 Magpie',
+                    ],
+                  }),
+                ],
+              }),
+              jsx('div', {
+                className: 'px-3 py-2 rounded-lg bg-white/5 border border-white/5 text-xs text-(--ui-text-secondary)',
+                children: '当前通过 Magpie Antigravity 插件链路运行，该插件暂未暴露 5h / 每周剩余配额百分比接口，以下为今日实时调用与 Token 统计。',
+              }),
+              jsxs('div', {
+                className: 'grid grid-cols-2 md:grid-cols-4 gap-3',
+                children: [
+                  jsxs('div', {
+                    className: 'p-4 rounded-xl bg-black/20 border border-white/5 flex flex-col gap-1',
+                    children: [
+                      jsx('span', { className: 'text-xs text-(--ui-text-tertiary)', children: '今日调用次数' }),
+                      jsx('span', {
+                        className: 'font-mono text-2xl font-bold text-emerald-400',
+                        children: String(data.magpie?.today?.calls ?? 0),
+                      }),
+                    ],
+                  }),
+                  jsxs('div', {
+                    className: 'p-4 rounded-xl bg-black/20 border border-white/5 flex flex-col gap-1',
+                    children: [
+                      jsx('span', { className: 'text-xs text-(--ui-text-tertiary)', children: '缓存命中率' }),
+                      jsx('span', {
+                        className: 'font-mono text-2xl font-bold text-cyan-400',
+                        children: `${data.magpie?.today?.cacheHitPercent ?? 0}%`,
+                      }),
+                    ],
+                  }),
+                  jsxs('div', {
+                    className: 'p-4 rounded-xl bg-black/20 border border-white/5 flex flex-col gap-1',
+                    children: [
+                      jsx('span', { className: 'text-xs text-(--ui-text-tertiary)', children: '输入 / 缓存读取' }),
+                      jsx('span', {
+                        className: 'font-mono text-lg font-bold text-zinc-200',
+                        children: `${fmtCompactTokens(data.magpie?.today?.inputTokens ?? 0)} / ${fmtCompactTokens(data.magpie?.today?.cacheReadTokens ?? 0)}`,
+                      }),
+                    ],
+                  }),
+                  jsxs('div', {
+                    className: 'p-4 rounded-xl bg-black/20 border border-white/5 flex flex-col gap-1',
+                    children: [
+                      jsx('span', { className: 'text-xs text-(--ui-text-tertiary)', children: '输出 / 思考 Token' }),
+                      jsx('span', {
+                        className: 'font-mono text-lg font-bold text-zinc-200',
+                        children: `${fmtCompactTokens(data.magpie?.today?.outputTokens ?? 0)} / ${fmtCompactTokens(data.magpie?.today?.thinkingTokens ?? 0)}`,
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+              data.magpie?.today?.models &&
+                Object.keys(data.magpie.today.models).length > 0 &&
+                jsxs('div', {
+                  className: 'p-3 rounded-xl bg-black/20 border border-white/5 flex flex-col gap-2 text-xs font-mono',
+                  children: [
+                    jsx('span', { className: 'text-(--ui-text-tertiary) font-sans', children: '今日分模型调用明细' }),
+                    Object.entries(data.magpie.today.models).map(([mName, mStats]) =>
+                      jsxs('div', {
+                        key: mName,
+                        className: 'flex items-center justify-between py-1 border-t border-white/5',
+                        children: [
+                          jsx('span', { className: 'text-zinc-200 truncate', children: mName }),
+                          jsx('span', {
+                            className: 'text-(--ui-text-tertiary)',
+                            children: `${mStats.calls}次 · 输入 ${fmtCompactTokens(mStats.inputTokens)} · 缓存 ${fmtCompactTokens(mStats.cacheReadTokens)} · 输出 ${fmtCompactTokens(mStats.outputTokens + mStats.thinkingTokens)}`,
+                          }),
+                        ],
+                      })
+                    ),
+                  ],
+                }),
+            ],
+          })
+        : jsxs('div', {
         className: 'rounded-2xl border border-(--ui-stroke-secondary) bg-(--ui-bg-elevated) p-6 shadow-xl flex flex-col gap-5',
         children: [
           // 卡片头
@@ -1536,12 +1786,12 @@ function QuotaPage({ ctx }) {
                     jsxs('span', { className: 'text-emerald-400', children: ['周额度: ', viewingAccount.claudeQuotaWeekly != null ? viewingAccount.claudeQuotaWeekly : data.claudeWeekly, '%'] }),
                   ],
                 }),
-              ],
-            }),
-        ],
-      }),
+                ],
+                }),
+                ],
+                }),
 
-      // 主卡片 2：WorkBuddy (workbuddy2api 本地网关)
+                // 主卡片 2：WorkBuddy (workbuddy2api 本地网关)
       jsxs('div', {
         className: 'rounded-2xl border border-(--ui-stroke-secondary) bg-(--ui-bg-elevated) p-6 shadow-xl flex flex-col gap-4',
         children: [

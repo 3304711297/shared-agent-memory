@@ -448,6 +448,140 @@ def _workbuddy_rate_limit() -> dict[str, Any]:
     return out
 
 
+def _magpie_log_file() -> Path:
+    override = os.environ.get("HERMES_MAGPIE_LOG")
+    if override:
+        return Path(override)
+    local_app = os.environ.get("LOCALAPPDATA")
+    if local_app:
+        return Path(local_app) / "magpie" / "logs" / "app.log"
+    return Path.home() / "AppData" / "Local" / "magpie" / "logs" / "app.log"
+
+
+def _magpie_agy_exe() -> Path:
+    local_app = os.environ.get("LOCALAPPDATA")
+    if local_app:
+        return Path(local_app) / "magpie-agy-cli" / "agy.exe"
+    return Path.home() / "AppData" / "Local" / "magpie-agy-cli" / "agy.exe"
+
+
+def check_magpie_usage() -> dict[str, Any]:
+    """Read-only observation of Magpie Antigravity plugin usage from app.log.
+
+    Magpie's agy-bridge does not expose remaining 5h/weekly quota percentages,
+    so this reports live token & call metrics parsed from [agy-bridge] logs.
+    """
+    log_path = _magpie_log_file()
+    agy_exe = _magpie_agy_exe()
+    today_prefix = time.strftime("%Y/%m/%d")
+
+    agy_version: Optional[str] = None
+    ver_file = agy_exe.parent / "agy.exe.version"
+    if ver_file.exists():
+        try:
+            agy_version = ver_file.read_text(encoding="utf-8", errors="ignore").strip() or None
+        except Exception:
+            pass
+
+    calls_today = 0
+    input_today = 0
+    cache_read_today = 0
+    output_today = 0
+    thinking_today = 0
+    models_today: dict[str, dict[str, int]] = {}
+    last_model: Optional[str] = None
+    last_context = 0
+    last_time_local: Optional[str] = None
+
+    if log_path.exists():
+        try:
+            with open(log_path, "rb") as f:
+                f.seek(0, 2)
+                size = f.tell()
+                # Read up to last 4 MB for fast bounded parsing
+                f.seek(max(0, size - 4 * 1024 * 1024))
+                chunk = f.read().decode("utf-8", errors="ignore")
+            for line in chunk.splitlines():
+                if "[agy-bridge]" not in line:
+                    continue
+                brace = line.find("{")
+                if brace < 0:
+                    continue
+                try:
+                    ev = json.loads(line[brace:])
+                except Exception:
+                    continue
+                if ev.get("agy_version"):
+                    agy_version = str(ev["agy_version"])
+                if ev.get("action") != "model_usage":
+                    continue
+                line_date = line[:10]
+                line_time = line[11:19] if len(line) >= 19 else ""
+                m_name = str(ev.get("model") or "unknown")
+                inp = int(ev.get("input_tokens") or 0)
+                cread = int(ev.get("cache_read_tokens") or 0)
+                outp = int(ev.get("output_tokens") or 0)
+                think = int(ev.get("thinking_tokens") or 0)
+                ctx_tok = int(ev.get("context_tokens") or 0)
+
+                last_model = m_name
+                last_context = ctx_tok
+                if line_time:
+                    last_time_local = line_time
+
+                if line_date == today_prefix:
+                    calls_today += 1
+                    input_today += inp
+                    cache_read_today += cread
+                    output_today += outp
+                    thinking_today += think
+                    m_bucket = models_today.setdefault(
+                        m_name,
+                        {"calls": 0, "inputTokens": 0, "cacheReadTokens": 0, "outputTokens": 0, "thinkingTokens": 0},
+                    )
+                    m_bucket["calls"] += 1
+                    m_bucket["inputTokens"] += inp
+                    m_bucket["cacheReadTokens"] += cread
+                    m_bucket["outputTokens"] += outp
+                    m_bucket["thinkingTokens"] += think
+        except Exception:
+            pass
+
+    is_online = log_path.exists() or agy_exe.exists()
+    prompt_total = input_today + cache_read_today
+    cache_hit_pct = round(cache_read_today / prompt_total * 100, 1) if prompt_total > 0 else 0.0
+    total_tokens = input_today + cache_read_today + output_today + thinking_today
+
+    return {
+        "id": "magpie",
+        "name": "Magpie (Antigravity 插件)",
+        "status": "online" if is_online else "offline",
+        "statusLabel": "托管中" if is_online else "未检测到",
+        "quotaSupported": False,
+        "agyVersion": agy_version,
+        "today": {
+            "calls": calls_today,
+            "inputTokens": input_today,
+            "cacheReadTokens": cache_read_today,
+            "outputTokens": output_today,
+            "thinkingTokens": thinking_today,
+            "totalTokens": total_tokens,
+            "cacheHitPercent": cache_hit_pct,
+            "models": models_today,
+        },
+        "recent": {
+            "model": last_model,
+            "contextTokens": last_context,
+            "timeLocal": last_time_local,
+        },
+        "note": (
+            f"今日 {calls_today} 次调用 · 缓存命中 {cache_hit_pct}% · 暂不支持剩余额度接口"
+            if is_online
+            else "未检测到 Magpie Antigravity 插件"
+        ),
+    }
+
+
 def check_workbuddy_status() -> dict[str, Any]:
     """Non-blocking check for local WorkBuddy / workbuddy2api gateway (port 8787).
 
@@ -626,7 +760,35 @@ def fetch_google_quota(force: bool = False) -> dict:
 
     auth_items = get_auth_files()
     if not auth_items:
-        return {"error": f"EasyCLIProxyAPI auth file not found in {_auth_dir()}"}
+        magpie_status = check_magpie_usage()
+        wb_status = check_workbuddy_status()
+        plan_label = f"agy {magpie_status['agyVersion']}" if magpie_status.get("agyVersion") else "Magpie 托管"
+        result = {
+            "status": "ok",
+            "mode": "magpie" if magpie_status["status"] == "online" else "gateway_only",
+            "googleQuotaAvailable": False,
+            "account": "Magpie (agy-bridge)" if magpie_status["status"] == "online" else "未配置 CPA",
+            "activeAccount": "Magpie (agy-bridge)" if magpie_status["status"] == "online" else "未配置 CPA",
+            "plan": plan_label,
+            "quota5h": None,
+            "reset5h": None,
+            "quotaWeekly": None,
+            "resetWeekly": None,
+            "claudeQuota5h": None,
+            "claudeQuotaWeekly": None,
+            "accounts": [],
+            "accountsCount": 0,
+            "source": "Magpie Antigravity 插件 (本地日志观测)",
+            "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "updatedAtLocal": time.strftime("%H:%M:%S"),
+            "magpie": magpie_status,
+            "workbuddy": wb_status,
+            "providers": [magpie_status, wb_status],
+        }
+        with _cache_lock:
+            _cache_data = result
+            _cache_time = now
+        return result
 
     active_email = _get_active_email()
 
@@ -677,8 +839,9 @@ def fetch_google_quota(force: bool = False) -> dict:
         primary = parsed_accounts[0]
         primary["isActive"] = True
 
-    # Probe WorkBuddy gateway
+    # Probe WorkBuddy & Magpie
     wb_status = check_workbuddy_status()
+    magpie_status = check_magpie_usage()
 
     providers: list[dict[str, Any]] = []
     for acc in parsed_accounts:
@@ -696,10 +859,14 @@ def fetch_google_quota(force: bool = False) -> dict:
                 {"label": "3P 协同池 (Claude/GPT)", "remaining": acc["claudeQuota5h"], "reset": None},
             ],
         })
+    if magpie_status.get("status") == "online":
+        providers.append(magpie_status)
     providers.append(wb_status)
 
     result: dict[str, Any] = {
         "status": "ok",
+        "mode": "cpa",
+        "googleQuotaAvailable": True,
         "account": primary["account"],
         "activeAccount": primary["account"],
         "plan": primary["plan"],
@@ -714,6 +881,7 @@ def fetch_google_quota(force: bool = False) -> dict:
         "source": "Google 官方直连 (Hermes 内置)",
         "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "updatedAtLocal": time.strftime("%H:%M:%S"),
+        "magpie": magpie_status,
         "workbuddy": wb_status,
         "providers": providers,
     }
@@ -757,17 +925,38 @@ def format_quota_markdown(data: dict) -> str:
 
     lines = [f"### 📊 模型配额与本地网关监控 (`{sync}`)\n"]
 
-    if data.get("degraded"):
-        lines.append(f"> ⚠️ **降级模式**：{data.get('degradedReason', 'Google 配额不可用')}\n")
-    lines.append("**Google AI (EasyCLIProxyAPI 官方直连)**")
-
-    for acc in accounts:
-        active_badge = " `● 当前活跃`" if acc.get("isActive") else ""
-        lines.append(f"- **账号**：`{acc['account']}` ({acc.get('plan', 'Google AI')}){active_badge}")
+    if data.get("googleQuotaAvailable") is False:
+        mp = data.get("magpie") or {}
+        today = mp.get("today") or {}
+        recent = mp.get("recent") or {}
+        ver = f" `v{mp['agyVersion']}`" if mp.get("agyVersion") else ""
+        lines.append(f"**Magpie (Antigravity 插件{ver})**")
+        lines.append(f"- **状态**：`{mp.get('statusLabel', '未知')}` · *当前插件未暴露 5h/周剩余配额接口*")
         lines.append(
-            f"  - Gemini 5h: `{acc['quota5h']}%` *(重置: `{acc.get('reset5h') or '--'}`)* | 周配额: `{acc['quotaWeekly']}%` *(重置: `{acc.get('resetWeekly') or '--'}`)*"
+            f"- **今日用量**：`{today.get('calls', 0)}` 次调用 · "
+            f"输入 `{(today.get('inputTokens') or 0):,}` · "
+            f"缓存命中 `{(today.get('cacheReadTokens') or 0):,}` (`{today.get('cacheHitPercent', 0)}%`) · "
+            f"输出 `{(today.get('outputTokens') or 0):,}` · "
+            f"思考 `{(today.get('thinkingTokens') or 0):,}`"
         )
-        lines.append(f"  - Claude 3p 协同: `{acc.get('claudeQuota5h', 100)}%`")
+        if recent.get("model"):
+            lines.append(
+                f"- **最近请求**：`{recent['model']}`"
+                + (f" · 上下文 `{(recent.get('contextTokens') or 0):,}`" if recent.get("contextTokens") else "")
+                + (f" (`{recent['timeLocal']}`)" if recent.get("timeLocal") else "")
+            )
+    else:
+        if data.get("degraded"):
+            lines.append(f"> ⚠️ **降级模式**：{data.get('degradedReason', 'Google 配额不可用')}\n")
+        lines.append("**Google AI (EasyCLIProxyAPI 官方直连)**")
+
+        for acc in accounts:
+            active_badge = " `● 当前活跃`" if acc.get("isActive") else ""
+            lines.append(f"- **账号**：`{acc['account']}` ({acc.get('plan', 'Google AI')}){active_badge}")
+            lines.append(
+                f"  - Gemini 5h: `{acc['quota5h']}%` *(重置: `{acc.get('reset5h') or '--'}`)* | 周配额: `{acc['quotaWeekly']}%` *(重置: `{acc.get('resetWeekly') or '--'}`)*"
+            )
+            lines.append(f"  - Claude 3p 协同: `{acc.get('claudeQuota5h', 100)}%`")
 
     lines.append("")
     lines.append("**WorkBuddy (workbuddy2api)**")
