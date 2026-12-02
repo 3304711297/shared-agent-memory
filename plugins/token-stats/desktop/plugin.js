@@ -1544,7 +1544,7 @@ function QuotaPage({ ctx }) {
                 className: 'flex items-center gap-2 text-xs font-mono text-(--ui-text-secondary)',
                 children: [
                   jsx('span', { className: 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse' }),
-                  'EasyCLIProxyAPI 官方核心 (18080)',
+                  data.source || 'Google 官方直连',
                 ],
               }),
             ],

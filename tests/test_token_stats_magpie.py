@@ -53,6 +53,8 @@ def test_fetch_google_quota_returns_ok_in_magpie_mode_without_cpa(tmp_path, monk
     monkeypatch.setattr(plugin_api, "_cache_data", None)
     monkeypatch.setattr(plugin_api, "_cache_time", 0.0)
     monkeypatch.setattr(plugin_api, "get_auth_files", lambda: [])
+    monkeypatch.setattr(plugin_api, "_read_magpie_bridge_accounts", lambda: [])
+    monkeypatch.setattr(plugin_api, "_read_windows_keyring_antigravity", lambda: None)
     monkeypatch.setattr(plugin_api, "_magpie_log_file", lambda: log_file)
     monkeypatch.setattr(plugin_api, "_magpie_agy_exe", lambda: tmp_path / "missing" / "agy.exe")
     monkeypatch.setattr(plugin_api, "check_workbuddy_status", lambda: {"id": "workbuddy", "status": "offline", "statusLabel": "未启动", "note": "待机"})
@@ -67,3 +69,52 @@ def test_fetch_google_quota_returns_ok_in_magpie_mode_without_cpa(tmp_path, monk
     md = plugin_api.format_quota_markdown(out)
     assert "Magpie (Antigravity 插件" in md
     assert "降级模式" not in md
+
+
+def test_read_magpie_bridge_accounts_and_fetch_quota(tmp_path, monkeypatch):
+    acct_a = tmp_path / "accounts" / "acct-a" / ".gemini" / "antigravity-cli"
+    acct_b = tmp_path / "accounts" / "acct-b" / ".gemini" / "antigravity-cli"
+    acct_a.mkdir(parents=True)
+    acct_b.mkdir(parents=True)
+
+    (acct_a / "antigravity-oauth-token").write_text(
+        json.dumps({"token": {"access_token": "dummy-a", "expiry": "2099-01-01T00:00:00Z"}, "id_token_email": "a@example.com"}),
+        encoding="utf-8",
+    )
+    (acct_b / "antigravity-oauth-token").write_text(
+        json.dumps({"token": {"access_token": "dummy-b", "expiry": "2099-01-01T00:00:00Z"}, "id_token_email": "b@example.com"}),
+        encoding="utf-8",
+    )
+    (acct_b / "cli.log").write_text("newer\n", encoding="utf-8")
+
+    monkeypatch.setattr(plugin_api, "_magpie_bridge_accounts_dir", lambda: tmp_path / "accounts")
+    monkeypatch.setattr(plugin_api, "_cache_data", None)
+    monkeypatch.setattr(plugin_api, "_cache_time", 0.0)
+    monkeypatch.setattr(plugin_api, "get_auth_files", lambda: [])
+    monkeypatch.setattr(plugin_api, "_read_windows_keyring_antigravity", lambda: None)
+    monkeypatch.setattr(plugin_api, "_get_active_email", lambda: None)
+    monkeypatch.setattr(plugin_api, "_magpie_log_file", lambda: tmp_path / "missing.log")
+    monkeypatch.setattr(plugin_api, "_magpie_agy_exe", lambda: tmp_path / "missing" / "agy.exe")
+    monkeypatch.setattr(plugin_api, "check_workbuddy_status", lambda: {"id": "workbuddy", "status": "offline", "statusLabel": "未启动", "note": "待机"})
+    monkeypatch.setattr(
+        plugin_api,
+        "_fetch_single_google_quota",
+        lambda path, auth: {
+            "account": auth["email"],
+            "plan": "Google AI",
+            "priority": 100,
+            "quota5h": 88.0 if auth["email"] == "b@example.com" else 50.0,
+            "reset5h": "2099-01-01T05:00:00Z",
+            "quotaWeekly": 95.0,
+            "resetWeekly": "2099-01-07T00:00:00Z",
+            "claudeQuota5h": 100,
+            "claudeQuotaWeekly": 100,
+        },
+    )
+
+    out = plugin_api.fetch_google_quota(force=True)
+    assert out["status"] == "ok"
+    assert out["mode"] == "magpie_bridge"
+    assert out["googleQuotaAvailable"] is True
+    assert out["accountsCount"] == 2
+    assert out["source"] == "Google 官方直连 (Magpie 插件凭据)"

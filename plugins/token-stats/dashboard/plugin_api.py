@@ -156,6 +156,128 @@ def _get_active_email() -> Optional[str]:
     return None
 
 
+def _read_keyring_email() -> str:
+    """Read the most recent authenticated email from ~/.gemini/antigravity-cli/log/cli-*.log."""
+    log_dir = Path.home() / ".gemini" / "antigravity-cli" / "log"
+    if not log_dir.is_dir():
+        return "Google Antigravity (Keyring)"
+    try:
+        logs = sorted(log_dir.glob("cli-*.log"), key=lambda p: p.stat().st_mtime, reverse=True)
+        import re
+        for lp in logs[:5]:
+            txt = lp.read_text(encoding="utf-8", errors="ignore")
+            m = re.findall(r"applyAuthResult:\s*email=([^\s,]+)", txt)
+            if m:
+                return m[-1]
+    except Exception:
+        pass
+    return "Google Antigravity (Keyring)"
+
+
+def _read_windows_keyring_antigravity() -> Optional[dict[str, Any]]:
+    """Read Google Antigravity OAuth token from Windows Credential Manager (gemini:antigravity)."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        import ctypes.wintypes as wt
+
+        class CREDENTIAL(ctypes.Structure):
+            _fields_ = [
+                ("Flags", wt.DWORD),
+                ("Type", wt.DWORD),
+                ("TargetName", wt.LPWSTR),
+                ("Comment", wt.LPWSTR),
+                ("LastWritten", wt.FILETIME),
+                ("CredentialBlobSize", wt.DWORD),
+                ("CredentialBlob", ctypes.POINTER(ctypes.c_ubyte)),
+                ("Persist", wt.DWORD),
+                ("AttributeCount", wt.DWORD),
+                ("Attributes", ctypes.c_void_p),
+                ("TargetAlias", wt.LPWSTR),
+                ("UserName", wt.LPWSTR),
+            ]
+
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        advapi32.CredReadW.argtypes = [wt.LPCWSTR, wt.DWORD, wt.DWORD, ctypes.POINTER(ctypes.POINTER(CREDENTIAL))]
+        advapi32.CredReadW.restype = wt.BOOL
+        advapi32.CredFree.argtypes = [ctypes.c_void_p]
+
+        pcred = ctypes.POINTER(CREDENTIAL)()
+        if not advapi32.CredReadW("gemini:antigravity", 1, 0, ctypes.byref(pcred)):
+            return None
+        try:
+            cred = pcred.contents
+            blob = bytes(cred.CredentialBlob[: cred.CredentialBlobSize])
+        finally:
+            advapi32.CredFree(pcred)
+
+        obj = json.loads(blob.decode("utf-8"))
+        tok = obj.get("token") if isinstance(obj, dict) else None
+        if not isinstance(tok, dict) or not tok.get("access_token"):
+            return None
+        return {
+            "access_token": tok["access_token"],
+            "refresh_token": tok.get("refresh_token", ""),
+            "expiry": tok.get("expiry", ""),
+            "project_id": "aicode-consumers",
+            "email": _read_keyring_email(),
+            "priority": 100,
+            "_source_kind": "keyring",
+        }
+    except Exception:
+        return None
+
+
+def _magpie_bridge_accounts_dir() -> Path:
+    override = os.environ.get("HERMES_MAGPIE_BRIDGE_DIR")
+    if override:
+        return Path(override) / "accounts"
+    return Path.home() / ".local" / "state" / "magpie-agy-bridge" / "accounts"
+
+
+def _read_magpie_bridge_accounts() -> list[tuple[Path, dict[str, Any]]]:
+    """Read Google Antigravity OAuth tokens saved by Magpie's agy-bridge plugin."""
+    accounts_dir = _magpie_bridge_accounts_dir()
+    if not accounts_dir.is_dir():
+        return []
+
+    found: list[tuple[float, Path, dict[str, Any]]] = []
+    for acct_dir in sorted(accounts_dir.iterdir()):
+        if not acct_dir.is_dir():
+            continue
+        tok_file = acct_dir / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+        if not tok_file.is_file():
+            continue
+        try:
+            obj = json.loads(tok_file.read_text(encoding="utf-8"))
+            tok = obj.get("token") if isinstance(obj, dict) else None
+            if not isinstance(tok, dict) or not tok.get("access_token"):
+                continue
+            email = str(obj.get("id_token_email") or acct_dir.name).strip()
+            cli_log = acct_dir / ".gemini" / "antigravity-cli" / "cli.log"
+            mtime = cli_log.stat().st_mtime if cli_log.exists() else tok_file.stat().st_mtime
+            found.append((
+                mtime,
+                tok_file,
+                {
+                    "access_token": tok["access_token"],
+                    "refresh_token": tok.get("refresh_token", ""),
+                    "expiry": tok.get("expiry", ""),
+                    "project_id": "aicode-consumers",
+                    "email": email,
+                    "priority": 100,
+                    "_source_kind": "magpie_bridge",
+                    "_mtime": mtime,
+                },
+            ))
+        except Exception:
+            continue
+
+    found.sort(key=lambda item: item[0], reverse=True)
+    return [(p, auth) for _, p, auth in found]
+
+
 def get_auth_files() -> list[tuple[Path, dict]]:
     """Return all valid Antigravity auth files and their parsed metadata."""
     auth_dir = _auth_dir()
@@ -759,6 +881,21 @@ def fetch_google_quota(force: bool = False) -> dict:
             return _cache_data
 
     auth_items = get_auth_files()
+    source_kind = "cpa"
+    if not auth_items:
+        bridge_items = _read_magpie_bridge_accounts()
+        seen_emails = {str(a.get("email") or "").lower() for _, a in bridge_items if a.get("email")}
+        if bridge_items:
+            auth_items.extend(bridge_items)
+            source_kind = "magpie_bridge"
+        kr_auth = _read_windows_keyring_antigravity()
+        if kr_auth:
+            kr_email = str(kr_auth.get("email") or "").lower()
+            if not kr_email or kr_email not in seen_emails:
+                auth_items.append((Path("keyring://gemini:antigravity"), kr_auth))
+                if source_kind == "cpa":
+                    source_kind = "keyring"
+
     if not auth_items:
         magpie_status = check_magpie_usage()
         wb_status = check_workbuddy_status()
@@ -791,6 +928,8 @@ def fetch_google_quota(force: bool = False) -> dict:
         return result
 
     active_email = _get_active_email()
+    if not active_email and source_kind in ("magpie_bridge", "keyring") and auth_items:
+        active_email = auth_items[0][1].get("email")
 
     parsed_accounts: list[dict[str, Any]] = []
     with ThreadPoolExecutor(max_workers=min(4, len(auth_items))) as executor:
@@ -863,9 +1002,14 @@ def fetch_google_quota(force: bool = False) -> dict:
         providers.append(magpie_status)
     providers.append(wb_status)
 
+    source_labels = {
+        "magpie_bridge": "Google 官方直连 (Magpie 插件凭据)",
+        "keyring": "Google 官方直连 (Windows 凭据库)",
+        "cpa": "Google 官方直连 (EasyCLIProxyAPI)",
+    }
     result: dict[str, Any] = {
         "status": "ok",
-        "mode": "cpa",
+        "mode": source_kind,
         "googleQuotaAvailable": True,
         "account": primary["account"],
         "activeAccount": primary["account"],
@@ -878,7 +1022,7 @@ def fetch_google_quota(force: bool = False) -> dict:
         "claudeQuotaWeekly": primary["claudeQuotaWeekly"],
         "accounts": parsed_accounts,
         "accountsCount": len(parsed_accounts),
-        "source": "Google 官方直连 (Hermes 内置)",
+        "source": source_labels.get(source_kind, "Google 官方直连 (Hermes 内置)"),
         "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "updatedAtLocal": time.strftime("%H:%M:%S"),
         "magpie": magpie_status,
@@ -948,7 +1092,7 @@ def format_quota_markdown(data: dict) -> str:
     else:
         if data.get("degraded"):
             lines.append(f"> ⚠️ **降级模式**：{data.get('degradedReason', 'Google 配额不可用')}\n")
-        lines.append("**Google AI (EasyCLIProxyAPI 官方直连)**")
+        lines.append(f"**{data.get('source') or 'Google AI (官方直连)'}**")
 
         for acc in accounts:
             active_badge = " `● 当前活跃`" if acc.get("isActive") else ""
