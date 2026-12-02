@@ -955,33 +955,6 @@ function AntigravityQuotaChip({ ctx }) {
                   }),
                 ],
               }),
-
-              // 3P 协同池 (Claude / GPT)
-              (viewingAccount.claudeQuota5h != null || quotaData.claude5h != null) &&
-                jsxs('div', {
-                  className:
-                    'mt-0.5 p-2 rounded-lg bg-white/5 border border-white/5 flex items-center justify-between text-[0.6875rem]',
-                  children: [
-                    jsx('span', {
-                      className: 'text-(--ui-text-secondary)',
-                      children: '3P (Claude/GPT) 协同池',
-                    }),
-                    jsxs('div', {
-                      className: 'flex items-center gap-2 font-mono',
-                      children: [
-                        jsxs('span', {
-                          className: 'text-emerald-400',
-                          children: ['5h: ', viewingAccount.claudeQuota5h != null ? viewingAccount.claudeQuota5h : quotaData.claude5h, '%'],
-                        }),
-                        jsx('span', { className: 'text-white/20', children: '|' }),
-                        jsxs('span', {
-                          className: 'text-emerald-400',
-                          children: ['周: ', viewingAccount.claudeQuotaWeekly != null ? viewingAccount.claudeQuotaWeekly : quotaData.claudeWeekly, '%'],
-                        }),
-                      ],
-                    }),
-                  ],
-                }),
                     ],
                   }),
 
@@ -1765,29 +1738,6 @@ function QuotaPage({ ctx }) {
               }),
             ],
           }),
-
-          // 3P 协同模型池
-          (viewingAccount.claudeQuota5h != null || data.claude5h != null) &&
-            jsxs('div', {
-              className: 'p-3 rounded-xl bg-white/5 border border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs',
-              children: [
-                jsxs('div', {
-                  className: 'flex items-center gap-2',
-                  children: [
-                    jsx('span', { className: 'text-(--ui-text-secondary) font-medium', children: '3P (Claude/GPT) 协同通道' }),
-                    jsx('span', { className: 'text-[10px] text-(--ui-text-tertiary)', children: '(按 Pro 订阅共享配额)' }),
-                  ],
-                }),
-                jsxs('div', {
-                  className: 'flex items-center gap-3 font-mono font-medium',
-                  children: [
-                    jsxs('span', { className: 'text-emerald-400', children: ['5h 额度: ', viewingAccount.claudeQuota5h != null ? viewingAccount.claudeQuota5h : data.claude5h, '%'] }),
-                    jsx('span', { className: 'text-white/20', children: '|' }),
-                    jsxs('span', { className: 'text-emerald-400', children: ['周额度: ', viewingAccount.claudeQuotaWeekly != null ? viewingAccount.claudeQuotaWeekly : data.claudeWeekly, '%'] }),
-                  ],
-                }),
-                ],
-                }),
                 ],
                 }),
 

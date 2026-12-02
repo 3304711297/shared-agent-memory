@@ -995,7 +995,6 @@ def fetch_google_quota(force: bool = False) -> dict:
             "windows": [
                 {"label": "Gemini 5h 滚动额度", "remaining": acc["quota5h"], "reset": acc["reset5h"]},
                 {"label": "Gemini 每周总配额", "remaining": acc["quotaWeekly"], "reset": acc["resetWeekly"]},
-                {"label": "3P 协同池 (Claude/GPT)", "remaining": acc["claudeQuota5h"], "reset": None},
             ],
         })
     if magpie_status.get("status") == "online":
@@ -1100,7 +1099,6 @@ def format_quota_markdown(data: dict) -> str:
             lines.append(
                 f"  - Gemini 5h: `{acc['quota5h']}%` *(重置: `{acc.get('reset5h') or '--'}`)* | 周配额: `{acc['quotaWeekly']}%` *(重置: `{acc.get('resetWeekly') or '--'}`)*"
             )
-            lines.append(f"  - Claude 3p 协同: `{acc.get('claudeQuota5h', 100)}%`")
 
     lines.append("")
     lines.append("**WorkBuddy (workbuddy2api)**")
