@@ -6,11 +6,11 @@ description: "查配额/额度监控时必用。token-stats内置化架构与排
 # Hermes 配额监控内置化（token-stats）
 
 ## 架构
-- 数据源：Google 官方 `daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary`，凭据自适应探测 EasyCLIProxyAPI 安装目录（自动扫描 D:\ 与 C:\ 下 `*EasyCLIProxyAPI*` 根目录及 `oauth` 与 `auth` 子目录下的 `antigravity-*.json`，向后兼容 `D:\EasyCLIProxyAPI\auth` 与环境变量 `HERMES_QUOTA_AUTH_DIR`），经本地代理 127.0.0.1:3067。
-- 服务形态：Hermes 统一插件（Unified Agent+Desktop Plugin），代码收敛在 `~/.hermes/plugins/token-stats/`：后端位于 `dashboard/plugin_api.py`（FastAPI 路由挂载在 `/api/plugins/token-stats/`），桌面端 UI 位于 `desktop/plugin.js`（由桌面端统一插件机制自动映射至 `desktop-plugins/token-stats/`，Settings -> Plugins 呈现为单一包）；并在 `__init__.py` 注册 `/quota` 会话内斜杠指令（支持 `/quota` 或 `/quota refresh`）。
-- 前端：经 `ctx.rest('/quota')` 命名空间门读取，无 CORS/固定端口依赖。支持状态栏 Chip（含 Popover）、左侧导航栏 Pulse 入口（`SIDEBAR_NAV_AREA`）、独立全景看板（`ROUTES_AREA: /quota`）与命令面板（`PALETTE_AREA`）；基于 `ctx.storage` 实现时间格式（相对/绝对）与左侧导航栏配额入口开关持久化（默认隐藏侧栏入口，避免误认为 Hermes 原生自带，用户可在状态栏 Popover 底部或看板一键启闭并热生效）。
-- 多账号与待机账号重置监控（2026-09-07 升级）：多账号凭据池在 Popover 列表和 /quota 看板卡片均直接内联展示各个账号（包括非活跃/待机轮询账号）独立的 5h 滚动与周配额重置倒计时（支持 compact 紧凑与相对/绝对格式），并支持点击任意账号卡片将核心指标大卡（进度条、绝对时刻）切换为该账号的待机聚焦预览。
-- 数据聚合：支持 **Magpie Antigravity 插件**（解析 `%LOCALAPPDATA%\magpie\logs\app.log` 中 `[agy-bridge]` `model_usage` 实时统计今日调用/输入/缓存命中/输出/思考 Token，无 CPA 凭据时返回 `status=ok`, `googleQuotaAvailable=false` 不误报降级）、直连 Google Antigravity 官方配额（有 `EasyCLIProxyAPI` `antigravity-*.json` 时），以及 WorkBuddy (workbuddy2api 8787 端口) 本地网关无感探测。
+- 数据源：Google 官方 `daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary`。凭据读取按三级自适应回退：① EasyCLIProxyAPI 安装目录（自动扫描 `D:\` 与 `C:\` 下 `*EasyCLIProxyAPI*` 的 `oauth`/`auth` 子目录及 `HERMES_QUOTA_AUTH_DIR`）；② **Magpie `agy-bridge` 插件隔离凭据**（`%USERPROFILE%\.local\state\magpie-agy-bridge\accounts\<account_id>\.gemini\antigravity-cli\antigravity-oauth-token`，按最近使用时间排序并识别当前活跃账号，`mode="magpie_bridge"`）；③ Windows 凭据管理器 `gemini:antigravity`（`mode="keyring"`）。网络层通过 `_build_google_opener()` 自适应探测本地代理（`HERMES_QUOTA_PROXY` 或探测 `127.0.0.1:3067` 可达性，不可达则回退系统代理/直连），并在具备客户端凭据时支持 `401` 自动 `refresh_token` 续期。
+- 服务形态：Hermes 统一插件（Unified Agent+Desktop Plugin），代码收敛在 `~/.hermes/plugins/token-stats/`：后端位于 `dashboard/plugin_api.py`（FastAPI 路由挂载在 `/api/plugins/token-stats/`），桌面端 UI 位于 `desktop/plugin.js`（并同步一份至 `desktop-plugins/token-stats/plugin.js`）；并在 `__init__.py` 注册 `/quota` 会话内斜杠指令（支持 `/quota` 或 `/quota refresh`）。
+- 前端：经 `ctx.rest('/quota')` 命名空间门读取，无 CORS/固定端口依赖。支持状态栏 Chip（含 Popover）、左侧导航栏 Pulse 入口（`SIDEBAR_NAV_AREA`）、独立全景看板（`ROUTES_AREA: /quota`）与命令面板（`PALETTE_AREA`）；基于 `ctx.storage` 实现时间格式（相对/绝对）与左侧导航栏配额入口开关持久化（默认隐藏侧栏入口）。
+- **极简凭据池展示（2026-12-02 定稿）**：已移除 Google 已停用的 `3P (Claude/GPT) 协同池`、移除下方冗余的 `Gemini 5h 滚动额度`/`本周总配额` 双进度条大卡以及 `selectedEmail`/`待机预览` 切换态；Popover 与 `/quota` 全景看板均直接在上半部分「凭据池」只读卡片中内联展示各账号的 `5h` / `周` 剩余百分比与重置倒计时，并按 `mode` 区分显示模式标签（如 `Magpie 插件凭据直连`），直连模式下全景看板同步附带 Magpie 今日调用与缓存命中紧凑摘要。
+- 数据聚合：支持 **Magpie Antigravity 插件**（既支持直读其隔离 OAuth 凭据直连 Google 配额接口，也解析 `%LOCALAPPDATA%\magpie\logs\app.log` 中 `[agy-bridge]` `model_usage` 实时统计今日调用/输入/缓存命中/输出/思考 Token；仅当所有直连凭据均不存在时返回 `status=ok`, `googleQuotaAvailable=false` 不误报降级），以及 WorkBuddy (workbuddy2api 8787 端口) 本地网关无感探测。
 
 ## 积分显示：精确优先（2026-09-18 用户要求，改动必读）
 
