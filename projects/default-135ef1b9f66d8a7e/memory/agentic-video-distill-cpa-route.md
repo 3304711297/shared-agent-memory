@@ -15,17 +15,12 @@ metadata:
 
 ## 三条路线与失效模式
 
+> **2026-12-02 规范更新**：主模型已切换为 **magpie Antigravity 插件的 Gemini 4 Hydrogen**，统一走当前插件提供的 `video_analyze` 原生视听一体指令；Google AI Studio 直连（`distill.py`）已彻底删除停用。`cpa` 路线仅保留作未来临时切回纯文本模型时的历史备用方案。
+
 | 优先级 | 路线 | 状态 |
 |---|---|---|
-| ① | `video_analyze` | 主模型不支持视频输入时不可用 |
-| ② | **cpa 端点工具集路线**（首选 fallback） | 实测可用 |
-| ③ | Google 官方直连（`distill.py`） | 已知多坑，可靠性低 |
-
-**官方直连的坑（实测）**：
-- 中文文件名必失败——multipart 头按 ascii 编码，报 `'ascii' codec can't encode characters in position 0-3`；
-- 脚本内置候选模型名（`gemini-3.8/3.7/3.6-flash`）可能与 Key 上实际可用的 ID 全部失配（需现查 `client.models.list()`）；
-- `gemini-3.1-pro-preview` 可能上传成功但返回空串；
-- 经本地代理访问 `generativelanguage.googleapis.com` 间歇性 `SSL: UNEXPECTED_EOF_WHILE_READING`。
+| ① | `video_analyze`（magpie Antigravity 插件 · Gemini 4 Hydrogen） | **现行唯一默认首选** |
+| ② | **cpa 端点工具集路线**（历史备用） | 仅主模型不支持视频输入时备用 |
 
 **低分辨率画面最大的风险是幻觉，不是看不清**：`gemini-3-flash-preview` 分析一段 1318x120 的界面横条时，
 凭空编出 `GPT-4o` / `o1-preview` / `Llama 3.1 405B` / `0 / 2000` 等画面中**根本不存在**的 UI 元素——

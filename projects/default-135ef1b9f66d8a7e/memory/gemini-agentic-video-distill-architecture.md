@@ -7,6 +7,8 @@ metadata:
 
 # Gemini 代理式视频理解解耦架构与跨端蒸馏实战
 
+> **2026-12-02 规范演进（现行标准）**：主模型已切换至 **magpie Antigravity 插件的 Gemini 4 Hydrogen**，Google AI Studio API（`distill.py` / `GEMINI_API_KEY`）已彻底停用并从技能与规范中删除。当前所有视频处理统一在当前会话直接调用 magpie 插件提供的 `video_analyze` 原生视听一体指令，不再使用 Google AI Studio 直连脚本；下文 2026-09 实测与脚本设计仅作历史归档参考。
+
 本文档记录 2026-09-08 针对 Google DeepMind 发布的 **Gemini Agentic Video Understanding** 架构的技术穿透、本地实测实证对比、主聊模型解耦设计与双端（Hermes & ZCode）自包含技能落地全貌。
 
 ---
