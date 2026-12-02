@@ -775,6 +775,60 @@ def check_workbuddy_status() -> dict[str, Any]:
     }
 
 
+def _build_google_opener():
+    """Build urllib opener using HERMES_QUOTA_PROXY, reachable local 3067 proxy, or system default."""
+    import socket
+    import urllib.request
+    from urllib.parse import urlparse
+
+    explicit_proxy = os.environ.get("HERMES_QUOTA_PROXY")
+    if explicit_proxy:
+        return urllib.request.build_opener(
+            urllib.request.ProxyHandler({"http": explicit_proxy, "https": explicit_proxy})
+        )
+    try:
+        parsed = urlparse(PROXY_URL)
+        host = parsed.hostname or "127.0.0.1"
+        port = parsed.port or 3067
+        with socket.create_connection((host, port), timeout=0.25):
+            return urllib.request.build_opener(
+                urllib.request.ProxyHandler({"http": PROXY_URL, "https": PROXY_URL})
+            )
+    except Exception:
+        return urllib.request.build_opener()
+
+
+def _refresh_google_access_token(auth: dict, opener) -> Optional[str]:
+    """Refresh OAuth access_token when client credentials and refresh_token are available."""
+    refresh_token = auth.get("refresh_token") or ""
+    client_id = auth.get("client_id") or os.environ.get("HERMES_GOOGLE_CLIENT_ID", "")
+    client_secret = auth.get("client_secret") or os.environ.get("HERMES_GOOGLE_CLIENT_SECRET", "")
+    if not (refresh_token and client_id and client_secret):
+        return None
+    try:
+        import urllib.parse
+        import urllib.request
+
+        body = urllib.parse.urlencode({
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "refresh_token": refresh_token,
+            "grant_type": "refresh_token",
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://oauth2.googleapis.com/token",
+            data=body,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        with opener.open(req, timeout=8) as res:
+            if res.status != 200:
+                return None
+            tok = json.loads(res.read().decode("utf-8"))
+            return tok.get("access_token")
+    except Exception:
+        return None
+
+
 def _fetch_single_google_quota(auth_path: Path, auth: dict) -> Optional[dict]:
     token = auth.get("access_token", "")
     project_id = auth.get("project_id", "aicode-consumers")
@@ -786,17 +840,16 @@ def _fetch_single_google_quota(auth_path: Path, auth: dict) -> Optional[dict]:
 
     url = "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary"
     payload = json.dumps({"project": project_id}).encode("utf-8")
+    opener = _build_google_opener()
 
-    try:
+    def _call_api(bearer: str) -> Optional[dict]:
         import urllib.request
 
-        proxy_handler = urllib.request.ProxyHandler({"http": PROXY_URL, "https": PROXY_URL})
-        opener = urllib.request.build_opener(proxy_handler)
         req = urllib.request.Request(
             url,
             data=payload,
             headers={
-                "Authorization": f"Bearer {token}",
+                "Authorization": f"Bearer {bearer}",
                 "Content-Type": "application/json",
                 "User-Agent": "antigravity/hub/2.8.1 windows/amd64",
             },
@@ -804,16 +857,26 @@ def _fetch_single_google_quota(auth_path: Path, auth: dict) -> Optional[dict]:
         with opener.open(req, timeout=8) as res:
             if res.status != 200:
                 return None
-            raw = json.loads(res.read().decode("utf-8"))
-    except Exception:
-        return None
+            return json.loads(res.read().decode("utf-8"))
+
+    raw: Optional[dict] = None
+    try:
+        raw = _call_api(token)
+    except Exception as exc:
+        if getattr(exc, "code", None) == 401:
+            refreshed = _refresh_google_access_token(auth, opener)
+            if refreshed:
+                try:
+                    raw = _call_api(refreshed)
+                except Exception:
+                    return None
+        if raw is None:
+            return None
 
     quota_5h: Optional[float] = None
     reset_5h: Optional[str] = None
     quota_weekly: Optional[float] = None
     reset_weekly: Optional[str] = None
-    third_party_5h: Optional[float] = None
-    third_party_weekly: Optional[float] = None
 
     for g in raw.get("groups", []):
         dname = g.get("displayName", "")
@@ -830,13 +893,8 @@ def _fetch_single_google_quota(auth_path: Path, auth: dict) -> Optional[dict]:
                 elif ("week" in bid or "weekly" in bid) and quota_weekly is None:
                     quota_weekly = pct
                     reset_weekly = reset_time
-            elif "Claude" in dname or "3p" in bid:
-                if "5h" in bid and third_party_5h is None:
-                    third_party_5h = pct
-                elif ("week" in bid or "weekly" in bid) and third_party_weekly is None:
-                    third_party_weekly = pct
 
-    is_pro = ("qq.com" in email) or (auth.get("plan") == "pro") or (auth.get("is_pro") is True)
+    is_pro = (auth.get("plan") == "pro") or (auth.get("is_pro") is True)
     return {
         "account": email,
         "email": email,
@@ -846,8 +904,6 @@ def _fetch_single_google_quota(auth_path: Path, auth: dict) -> Optional[dict]:
         "reset5h": reset_5h,
         "quotaWeekly": quota_weekly if quota_weekly is not None else 100,
         "resetWeekly": reset_weekly,
-        "claudeQuota5h": third_party_5h if third_party_5h is not None else 100,
-        "claudeQuotaWeekly": third_party_weekly if third_party_weekly is not None else 100,
     }
 
 
@@ -874,8 +930,6 @@ def fetch_google_quota(force: bool = False) -> dict:
                     _cache_data["reset5h"] = target["reset5h"]
                     _cache_data["quotaWeekly"] = target["quotaWeekly"]
                     _cache_data["resetWeekly"] = target["resetWeekly"]
-                    _cache_data["claudeQuota5h"] = target["claudeQuota5h"]
-                    _cache_data["claudeQuotaWeekly"] = target["claudeQuotaWeekly"]
                     for a in accounts:
                         a["isActive"] = (a.get("account") == active_email)
             return _cache_data
@@ -911,8 +965,6 @@ def fetch_google_quota(force: bool = False) -> dict:
             "reset5h": None,
             "quotaWeekly": None,
             "resetWeekly": None,
-            "claudeQuota5h": None,
-            "claudeQuotaWeekly": None,
             "accounts": [],
             "accountsCount": 0,
             "source": "Magpie Antigravity 插件 (本地日志观测)",
@@ -960,7 +1012,7 @@ def fetch_google_quota(force: bool = False) -> dict:
         old = _stale_disk_cache()
         if old is not None:
             for k in ("account", "activeAccount", "plan", "quota5h", "reset5h", "quotaWeekly",
-                      "resetWeekly", "claudeQuota5h", "claudeQuotaWeekly", "accounts", "accountsCount"):
+                      "resetWeekly", "accounts", "accountsCount"):
                 if k in old:
                     degraded[k] = old[k]
         # 清掉内存缓存：降级期间每次轮询都重新实时探测，恢复后无缝回到正常路径
@@ -1017,8 +1069,6 @@ def fetch_google_quota(force: bool = False) -> dict:
         "reset5h": primary["reset5h"],
         "quotaWeekly": primary["quotaWeekly"],
         "resetWeekly": primary["resetWeekly"],
-        "claudeQuota5h": primary["claudeQuota5h"],
-        "claudeQuotaWeekly": primary["claudeQuotaWeekly"],
         "accounts": parsed_accounts,
         "accountsCount": len(parsed_accounts),
         "source": source_labels.get(source_kind, "Google 官方直连 (Hermes 内置)"),
@@ -1062,7 +1112,6 @@ def format_quota_markdown(data: dict) -> str:
             "quotaWeekly": data.get("quotaWeekly", 100),
             "reset5h": data.get("reset5h", "--"),
             "resetWeekly": data.get("resetWeekly", "--"),
-            "claudeQuota5h": data.get("claudeQuota5h", 100),
             "isActive": True,
         }]
 

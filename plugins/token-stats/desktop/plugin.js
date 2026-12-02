@@ -282,7 +282,6 @@ function AntigravityQuotaChip({ ctx }) {
       return 'relative'
     }
   })
-  const [selectedEmail, setSelectedEmail] = useState(null)
   const [showSidebarNav, setShowSidebarNav] = useState(() => getStoredShowNav(ctx || pluginCtx))
 
   const toggleSidebarNav = (e) => {
@@ -307,10 +306,8 @@ function AntigravityQuotaChip({ ctx }) {
     reset5h: null,
     resetWeekly: null,
     source: 'Google 官方直连',
-    plan: 'Google AI Pro',
+    plan: 'Google AI',
     account: '...',
-    claude5h: 100,
-    claudeWeekly: 100,
     workbuddy: { status: 'offline', statusLabel: '未启动', rateLimit: null },
     googleQuotaAvailable: false,
     magpie: null,
@@ -340,13 +337,11 @@ function AntigravityQuotaChip({ ctx }) {
           quotaWeekly: data.quotaWeekly != null ? Math.round(data.quotaWeekly * 10) / 10 : 100,
           reset5h: data.reset5h,
           resetWeekly: data.resetWeekly,
-          source: data.source || 'Google 官方直连 (EasyCLIProxyAPI)',
-          plan: data.plan || 'Google AI Pro',
+          source: data.source || 'Google 官方直连',
+          plan: data.plan || 'Google AI',
           account: data.account || '...',
           accounts: data.accounts || [],
           activeAccount: data.activeAccount || data.account,
-          claude5h: data.claudeQuota5h != null ? Math.round(data.claudeQuota5h) : 100,
-          claudeWeekly: data.claudeQuotaWeekly != null ? Math.round(data.claudeQuotaWeekly) : 100,
           workbuddy: data.workbuddy || { status: 'offline', statusLabel: '未启动', rateLimit: null },
           googleQuotaAvailable: data.googleQuotaAvailable !== false,
           magpie: data.magpie || null,
@@ -391,7 +386,6 @@ function AntigravityQuotaChip({ ctx }) {
 
   const accountsList = quotaData.accounts || []
   const activeAccountObj = accountsList.find((a) => a.isActive) || accountsList[0] || quotaData
-  const viewingAccount = (selectedEmail && accountsList.find((a) => a.account === selectedEmail)) || activeAccountObj
 
   return jsxs(Popover, {
     open,
@@ -654,17 +648,17 @@ function AntigravityQuotaChip({ ctx }) {
                   jsx('span', {
                     className: cn(
                       'w-1.5 h-1.5 rounded-full shrink-0',
-                      viewingAccount.isActive ? 'bg-emerald-400 shadow-sm shadow-emerald-400/50' : 'bg-amber-400'
+                      activeAccountObj.isActive !== false ? 'bg-emerald-400 shadow-sm shadow-emerald-400/50' : 'bg-amber-400'
                     ),
                   }),
                   jsx('span', {
                     className: 'text-(--ui-text-tertiary) truncate font-mono text-[11px]',
                     title: quotaData.googleQuotaAvailable === false
                       ? (quotaData.magpie?.agyVersion ? `Magpie agy-bridge v${quotaData.magpie.agyVersion}` : 'Magpie (agy-bridge)')
-                      : viewingAccount.account,
+                      : activeAccountObj.account,
                     children: quotaData.googleQuotaAvailable === false
                       ? (quotaData.magpie?.agyVersion ? `Magpie · agy v${quotaData.magpie.agyVersion}` : 'Magpie (agy-bridge)')
-                      : viewingAccount.account,
+                      : activeAccountObj.account,
                   }),
                 ],
               }),
@@ -676,21 +670,10 @@ function AntigravityQuotaChip({ ctx }) {
                         className: 'text-(--ui-text-tertiary) font-mono',
                         children: '无剩余配额接口',
                       })
-                    : viewingAccount.isActive
-                      ? jsx('span', {
-                          className: 'text-emerald-400/90 font-mono',
-                          children: '● 当前活跃路由',
-                        })
-                      : jsxs('button', {
-                          type: 'button',
-                          onClick: () => {
-                            setSelectedEmail(activeAccountObj.account)
-                            haptic?.('tap')
-                          },
-                          title: '点击切回当前活跃路由账户',
-                          className: 'text-amber-300 hover:text-amber-200 font-mono underline cursor-pointer transition-colors',
-                          children: ['待机预览 (切回活跃)'],
-                        }),
+                    : jsx('span', {
+                        className: 'text-emerald-400/90 font-mono',
+                        children: '● 当前活跃',
+                      }),
                   lastSyncTime &&
                     jsxs('span', {
                       className: 'text-(--ui-text-quaternary) font-mono',
@@ -710,23 +693,24 @@ function AntigravityQuotaChip({ ctx }) {
                   className: 'flex items-center justify-between text-(--ui-text-quaternary) pb-0.5 border-b border-white/5',
                   children: [
                     jsx('span', { children: `凭据池 (${quotaData.accounts.length} 账号)` }),
-                    jsx('span', { className: 'text-emerald-400/90 font-sans', children: '轮询负载中' }),
+                    jsx('span', {
+                      className: 'text-emerald-400/90 font-sans',
+                      children: quotaData.mode === 'magpie_bridge'
+                        ? 'Magpie 凭据直连'
+                        : quotaData.mode === 'keyring'
+                          ? '系统凭据直连'
+                          : '轮询负载中',
+                    }),
                   ],
                 }),
                 quotaData.accounts.map((acc) => {
-                  const isSelected = acc.account === viewingAccount.account
-                  return jsxs('button', {
-                    type: 'button',
+                  return jsxs('div', {
                     key: acc.account,
-                    onClick: () => {
-                      setSelectedEmail(acc.account)
-                      haptic?.('tap')
-                    },
                     className: cn(
-                      'w-full text-left flex flex-col gap-0.5 py-1 px-1.5 rounded transition-all cursor-pointer',
-                      isSelected
+                      'w-full text-left flex flex-col gap-0.5 py-1 px-1.5 rounded transition-all',
+                      acc.isActive
                         ? 'bg-emerald-500/15 ring-1 ring-emerald-500/30 text-(--foreground)'
-                        : 'hover:bg-white/5 text-(--ui-text-tertiary)'
+                        : 'bg-white/[0.02] text-(--ui-text-tertiary)'
                     ),
                     children: [
                       jsxs('div', {
@@ -739,18 +723,13 @@ function AntigravityQuotaChip({ ctx }) {
                                 ? jsx('span', { className: 'w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 shadow-sm shadow-emerald-400/50' })
                                 : jsx('span', { className: 'w-1.5 h-1.5 rounded-full bg-zinc-600 shrink-0' }),
                               jsx('span', {
-                                className: cn('truncate text-[10px]', isSelected ? 'font-semibold text-white' : 'text-zinc-300'),
+                                className: cn('truncate text-[10px]', acc.isActive ? 'font-semibold text-white' : 'text-zinc-300'),
                                 children: acc.account,
                               }),
                               acc.isActive &&
                                 jsx('span', {
                                   className: 'text-[9px] px-1 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0',
                                   children: '活跃',
-                                }),
-                              isSelected && !acc.isActive &&
-                                jsx('span', {
-                                  className: 'text-[9px] px-1 py-0.5 rounded bg-amber-500/20 text-amber-300 shrink-0',
-                                  children: '查看',
                                 }),
                             ],
                           }),
@@ -1022,7 +1001,6 @@ function QuotaPage({ ctx }) {
       return 'relative'
     }
   })
-  const [selectedEmail, setSelectedEmail] = useState(null)
   const [showSidebarNav, setShowSidebarNav] = useState(() => getStoredShowNav(ctx || pluginCtx))
 
   const toggleSidebarNav = () => {
@@ -1045,11 +1023,9 @@ function QuotaPage({ ctx }) {
     quotaWeekly: 100,
     reset5h: null,
     resetWeekly: null,
-    source: 'Magpie Antigravity 插件 (本地日志观测)',
-    plan: 'Magpie 托管',
-    account: 'Magpie (agy-bridge)',
-    claude5h: 100,
-    claudeWeekly: 100,
+    source: 'Google 官方直连',
+    plan: 'Google AI',
+    account: '...',
     workbuddy: { status: 'offline', statusLabel: '未启动', note: '本地反代服务待机中 (端口 8787)', rateLimit: null },
     googleQuotaAvailable: true,
     magpie: null,
@@ -1083,8 +1059,6 @@ function QuotaPage({ ctx }) {
           account: res.account || '...',
           accounts: res.accounts || [],
           activeAccount: res.activeAccount || res.account,
-          claude5h: res.claudeQuota5h != null ? Math.round(res.claudeQuota5h) : 100,
-          claudeWeekly: res.claudeQuotaWeekly != null ? Math.round(res.claudeQuotaWeekly) : 100,
           workbuddy: res.workbuddy || { status: 'offline', statusLabel: '未启动', note: '本地反代服务待机中', rateLimit: null },
           googleQuotaAvailable: res.googleQuotaAvailable !== false,
           magpie: res.magpie || null,
@@ -1123,7 +1097,6 @@ function QuotaPage({ ctx }) {
 
   const accountsList = data.accounts || []
   const activeAccountObj = accountsList.find((a) => a.isActive) || accountsList[0] || data
-  const viewingAccount = (selectedEmail && accountsList.find((a) => a.account === selectedEmail)) || activeAccountObj
 
   return jsxs('div', {
     className: 'h-full overflow-y-auto p-6 md:p-8 flex flex-col gap-6 max-w-5xl mx-auto text-(--foreground) font-sans select-none',
@@ -1378,24 +1351,13 @@ function QuotaPage({ ctx }) {
                           }),
                           jsx('span', {
                             className: 'px-2 py-0.5 text-[10px] font-mono font-medium rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/20',
-                            children: viewingAccount.plan || data.plan,
+                            children: activeAccountObj.plan || data.plan,
                           }),
-                          !viewingAccount.isActive &&
-                            jsxs('button', {
-                              type: 'button',
-                              onClick: () => {
-                                setSelectedEmail(activeAccountObj.account)
-                                haptic?.('tap')
-                              },
-                              title: '点击切回当前活跃路由账户',
-                              className: 'px-2 py-0.5 text-[10px] font-mono rounded bg-amber-500/15 text-amber-300 border border-amber-500/25 hover:bg-amber-500/25 transition-colors cursor-pointer',
-                              children: ['待机预览 · 点击切回活跃'],
-                            }),
                         ],
                       }),
                       jsx('p', {
                         className: 'text-xs font-mono text-(--ui-text-tertiary)',
-                        children: viewingAccount.account,
+                        children: activeAccountObj.account,
                       }),
                     ],
                   }),
@@ -1425,25 +1387,24 @@ function QuotaPage({ ctx }) {
                     }),
                     jsx('span', {
                       className: 'text-xs font-mono text-emerald-400/90',
-                      children: '● 轮询调度 · 会话粘性',
+                      children: data.mode === 'magpie_bridge'
+                        ? '● Magpie 插件凭据直连'
+                        : data.mode === 'keyring'
+                          ? '● Windows 凭据直连'
+                          : '● 轮询调度 · 会话粘性',
                     }),
                   ],
                 }),
                 jsxs('div', {
                   className: 'grid grid-cols-1 sm:grid-cols-2 gap-2.5',
                   children: data.accounts.map((acc) => {
-                    const isSelected = acc.account === viewingAccount.account
                     return jsxs('div', {
                       key: acc.account,
-                      onClick: () => {
-                        setSelectedEmail(acc.account)
-                        haptic?.('tap')
-                      },
                       className: cn(
-                        'p-3 rounded-lg border text-xs flex flex-col gap-2 transition-all font-mono cursor-pointer',
-                        isSelected
+                        'p-3 rounded-lg border text-xs flex flex-col gap-2 transition-all font-mono',
+                        acc.isActive
                           ? 'bg-emerald-500/15 border-emerald-500/40 shadow-md ring-1 ring-emerald-500/30 text-(--foreground)'
-                          : 'bg-white/5 border-white/5 hover:border-white/20 text-(--ui-text-secondary)'
+                          : 'bg-white/5 border-white/5 text-(--ui-text-secondary)'
                       ),
                       children: [
                         jsxs('div', {
@@ -1454,7 +1415,7 @@ function QuotaPage({ ctx }) {
                               children: [
                                 acc.isActive && jsx('span', { className: 'w-2 h-2 rounded-full bg-emerald-400 shrink-0 animate-pulse' }),
                                 !acc.isActive && jsx('span', { className: 'w-2 h-2 rounded-full bg-zinc-600 shrink-0' }),
-                                jsx('span', { className: cn('font-semibold truncate', isSelected ? 'text-white' : 'text-zinc-300'), children: acc.account }),
+                                jsx('span', { className: cn('font-semibold truncate', acc.isActive ? 'text-white' : 'text-zinc-300'), children: acc.account }),
                               ],
                             }),
                             jsxs('div', {
@@ -1465,11 +1426,7 @@ function QuotaPage({ ctx }) {
                                     'text-[10px] px-1.5 py-0.5 rounded font-sans',
                                     acc.isActive ? 'bg-emerald-500/20 text-emerald-300 font-medium' : 'bg-white/10 text-zinc-400'
                                   ),
-                                  children: acc.isActive ? '当前活跃路由' : '待机轮询',
-                                }),
-                                isSelected && jsx('span', {
-                                  className: 'text-[10px] px-1.5 py-0.5 rounded font-sans bg-amber-500/20 text-amber-300 font-medium',
-                                  children: '当前展示',
+                                  children: acc.isActive ? '当前活跃' : '备用账号',
                                 }),
                               ],
                             }),
@@ -1523,6 +1480,32 @@ function QuotaPage({ ctx }) {
                       ],
                     })
                   }),
+                }),
+              ],
+            }),
+
+          // Magpie 今日调用紧凑摘要（直连模式下顺带展示）
+          data.googleQuotaAvailable !== false && data.magpie?.status === 'online' &&
+            jsxs('div', {
+              className: 'px-3.5 py-2 rounded-xl bg-black/20 border border-white/5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono',
+              children: [
+                jsxs('div', {
+                  className: 'flex items-center gap-2 text-(--ui-text-secondary)',
+                  children: [
+                    jsx('span', { className: 'w-1.5 h-1.5 rounded-full bg-emerald-400' }),
+                    jsx('span', {
+                      children: data.magpie.agyVersion ? `Magpie agy v${data.magpie.agyVersion}` : 'Magpie (agy-bridge)',
+                    }),
+                  ],
+                }),
+                jsxs('div', {
+                  className: 'flex flex-wrap items-center gap-3 text-[11px]',
+                  children: [
+                    jsxs('span', { className: 'text-emerald-400', children: ['今日调用: ', data.magpie.today?.calls ?? 0, ' 次'] }),
+                    jsxs('span', { className: 'text-cyan-400', children: ['缓存命中: ', data.magpie.today?.cacheHitPercent ?? 0, '%'] }),
+                    data.magpie.recent?.model &&
+                      jsx('span', { className: 'text-(--ui-text-tertiary)', children: `最近: ${data.magpie.recent.model}` }),
+                  ],
                 }),
               ],
             }),
