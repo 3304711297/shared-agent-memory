@@ -15,8 +15,8 @@
       "installed": [
         {
           "where": "Hermes config.yaml mcp_servers（钉版，含保护参数）",
-          "version": "1.13.0",
-          "note": "2026-11-13 经 `hermes config set` 将 mcp_servers.chrome-devtools.args 升至 chrome-devtools-mcp@1.13.0，保护参数 `--autoConnect` 与 `--ignore-default-chrome-arg=--disable-extensions` 原样保留（`hermes config get` 复核为列表结构）；`npx -y chrome-devtools-mcp@1.13.0 --version` 实测返回 1.13.0。**孪生技能联动已核对**：1.13.0 新增 logpoints（BreakpointManager）、page-scoped network mocks 与上游 mock 响应，其余为修复（config UTF-8 BOM、console 循环 Error.cause、press_key/submitKey schema 校验、无请求导航的空请求列表）；无工具契约破坏性变更。mcp/chrome-devtools 技能已同步两处：去掉写死的工具数量（改由 MCP 启动时枚举，1.12.0 实测 32 个）、补充 logpoints 与 network mocks 说明。MCP 为 lazy 启动，下次拉起即用新版。"
+          "version": "1.14.0",
+          "note": "2026-12-02 经 `hermes config set` 将 mcp_servers.chrome-devtools.args 升至 chrome-devtools-mcp@1.14.0，保护参数 `--autoConnect` 与 `--ignore-default-chrome-arg=--disable-extensions` 原样保留；`npx -y chrome-devtools-mcp@1.14.0 --version` 实测返回 1.14.0。**孪生技能联动已核对**：1.14.0 新增 `--backgroundNewPages`、`abort`/`allow-origin` network mocks、`get_css_styles` 计算样式与 CSS 变量内联解析、`get_console_message`/`list_network_requests` 含 service workers、`take_screenshot` 透明截图；已同步更新 `mcp/chrome-devtools` 技能。"
         }
       ],
       "associatedSkills": [
@@ -56,8 +56,8 @@
       "installed": [
         {
           "where": "便携版布局（<tools>/gh/bin/gh.exe；gh auth 走 keyring）",
-          "version": "2.105.0",
-          "note": "2026-11-20 升级至 2.105.0：从 cli/cli 的 gh_2.105.0_windows_amd64.zip（15212614 B）解包覆盖 bin/gh.exe，覆盖后 sha256 与新解包一致（77437def…）；旧版 2.104.0 的 zip 已留回滚副本（<tools>/_quarantine）。`gh --version` 复核 2.105.0，`gh auth status` 复核 keyring 登录、账号与 scopes 均未受影响。"
+          "version": "2.106.0",
+          "note": "2026-12-02 升级至 2.106.0：从 cli/cli 的 gh_2.106.0_windows_amd64.zip 解包覆盖 bin/gh.exe；`gh --version` 复核 2.106.0，`gh auth status` 复核 keyring 登录、账号与 scopes 均未受影响。"
         }
       ]
     },
@@ -73,8 +73,8 @@
       "installed": [
         {
           "where": "D:\\ai runtime\\PortableGit（便携版路径，升级直接解压覆盖，禁用 winget）",
-          "version": "2.56.1.windows.1",
-          "note": "2026-11-13 升级至 2.56.1.windows.1：用官方 PortableGit-2.56.1-64-bit.7z.exe（60125512 B）自解压到 <tools>/PortableGit-new，验证 `git --version` 通过后整目录换名，旧版留存为 <tools>/PortableGit-2.56.0.4-backup。换名后实测：`rev-parse` 可读仓库、全局 URL-scoped 代理配置（http/https.https://github.com.proxy）保持、`ls-remote` 经代理连通。**注意**：终端 PATH 上的 `git` 实际解析到 Hermes 自带 git-2.53.0（%LOCALAPPDATA%\\hermes\\tools\\git-2.53.0+3-win32-x64），与本看门目标的可执行文件不是同一个，本次未改动它。"
+          "version": "2.56.1.windows.2",
+          "note": "2026-12-02 升级至 2.56.1.windows.2：从 git-for-windows/git 下载 PortableGit-2.56.1.2-64-bit.7z.exe 自解压并替换整目录，旧版 2.56.1.windows.1 已留存至 <tools>/_quarantine/PortableGit-2.56.1.windows.1；`git.exe --version` 实测返回 git version 2.56.1.windows.2。"
         }
       ]
     },
@@ -123,7 +123,7 @@
       "installed": [
         {
           "where": "uv tool 用户级隔离安装（%USERPROFILE%/.local/bin/twitter）；未认证，解锁需小号 Cookie 手工导出",
-          "version": "0.8.5"
+          "version": "0.9.0"
         }
       ]
     },
@@ -257,8 +257,8 @@
       "installed": [
         {
           "where": "%USERPROFILE%/.local/bin/bsk.exe 与 <tools>/bsk/bsk.exe 两处副本",
-          "version": "0.5.0",
-          "note": "2026-11-13 升级至 0.5.0（上游 tag cli-v0.5.0，Windows x64 资产 bsk-v0.5.0-x86_64-pc-windows-msvc.zip 9017258 B，解包 exe 24648744 B）：覆盖 %USERPROFILE%/.local/bin/bsk.exe，覆盖后 sha256 与新解包一致，旧版 0.4.2 已留回滚副本（quarantine），`bsk --version` 实测 0.5.0。**孪生技能联动已核对并合并**：0.5.0 引入 open/sync/close/plan/recipe/read/ledger/view 会话模型（旧 session/navigate 仍兼容）；上游 crates/bsk-cli/skill 有 6 篇 references 实质变更（cooperation/environment/extraction/help-and-recovery/interaction-details/step-and-cache）+ 新增 recipes.md。按既有规则（bundled = 上游内容 LF→CRLF 归一化）全量覆盖 13 篇 references，SKILL.md 采用上游 0.5.0 骨架并保留本地中文 description、User Environment Invariant (2026-09-18) 与 legacy session 说明；.bsk-source 基线哈希已刷新。**待用户侧动作**：安装配套扩展 ext-v0.5.0（Edge 扩展需在浏览器内更新），并重载 browser-skill 指令。 **版本配套现状（2026-11-13 复核）**：Edge 官方商店尚未上架 0.5.0 扩展，本机当前为 CLI 0.5.0 + 扩展 0.4.x，`bsk status` 可正常拉起 daemon（protocol 1.9）但浏览器协同未经实测；近期若 browser-skill 连接/协议报错，先核对扩展版本，必要时回滚 quarantine 中的 0.4.2 副本。"
+          "version": "0.6.0",
+          "note": "2026-12-02 升级至 0.6.0（上游 tag cli-v0.6.0，bsk-v0.6.0-x86_64-pc-windows-msvc.zip）：解包覆盖 %USERPROFILE%/.local/bin/bsk.exe，`bsk --version` 实测 0.6.0。**孪生技能联动已核对**：compare cli-v0.5.0...cli-v0.6.0 下 `crates/bsk-cli/skill` 无文件变更；已在 `web/browser-skill/SKILL.md` 补充 `bsk open --wait-until`、协议 `2.0`（需 CLI 与扩展同版）及 `BSK_SESSION_IDLE`/`BSK_DAEMON_IDLE` 说明。"
         }
       ],
       "associatedSkills": [
