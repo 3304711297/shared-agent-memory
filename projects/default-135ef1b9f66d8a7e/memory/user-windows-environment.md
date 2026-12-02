@@ -106,8 +106,9 @@ metadata:
 - 文件摆放偏好（2026-08-23 明确）：**不喜欢把自装内容放 C 盘**——浏览器扩展等自装文件统一放 D 盘（如 `D:\extensions\`）；涉及安装/落盘位置的操作默认优先考虑 D 盘
 - GitHub 账号：gh CLI 已登录 `3304711297`（昵称"智商已更新"），建仓/推 API 均可用；**token 无 delete_repo scope（2026-09-05 实测 `gh repo delete` 返回 403 Must have admin rights）**——删仓库需用户交互式授权 `gh auth refresh -h github.com -s delete_repo`（浏览器输码）后重试，主会话无法代做
 
-## 模型网关与 Antigravity 桥接（2026-09-04 架构迭代）
-- **网关核心**：已彻底退役旧版 ZCode-Antigravity 派生分支，全面升级至官方 **EasyCLIProxyAPI**（核心版本 `v7.2.151`，2026-09-05 手动升级并冒烟验证，commit 5208aec7；安装于 `D:\EasyCLIProxyAPI-v0.2.71-Windows-amd64`，cpa-core 内不留旧版本备份，回退=从 GitHub Releases 重装）。
+## 模型网关与 Antigravity 桥接（2026-12-02 现行主力：magpie Antigravity 插件）
+- **现行主力反代方式**：自 2026-12-02 起切换为 **magpie Antigravity 插件**（`D:\magpie`）直接托管运行。插件自动安装并维护 `agy.exe` 于 `%LOCALAPPDATA%\magpie-agy-cli\agy.exe`（未加入系统 PATH），通过本地 `magpie-agy-bridge` 桥接至 Hermes（不固定具体模型名，实时模型以当前会话与 `$HERMES_HOME/config.yaml` 的 `model:` 配置为准；本地多模态视频若 `magpie-agy-bridge` 拒绝 `video_url` block，则使用 `ffmpeg` 抽帧接触表 + `vision_analyze`）。
+- **历史网关归档/备用（EasyCLIProxyAPI，2026-09-04 迭代）**：早期曾使用官方 **EasyCLIProxyAPI**（核心版本 `v7.2.151`，安装于 `D:\EasyCLIProxyAPI-v0.2.71-Windows-amd64`，监听 `http://127.0.0.1:18080`）及配额监控微服务 `Hermes_Quota_Service`（`127.0.0.1:18088/quota`）；以下为历史架构与排障记录保留参考：
 - **运行方式**：本地模型网关监听 `http://127.0.0.1:18080`，官方核心内嵌正版 OAuth 凭据，直接原生支持 `gemini-3.8-flash`（及 `-high` 思维链）、`gemini-3.7-flash`、`gemini-3.6-flash`、`gemini-3.1-pro-low`、`gemini-3.1-flash-image`（生图）、`gemini-web-search` 等全系模型。
 - **协议双通**：
   - Hermes Agent 走 OpenAI 兼容协议（`http://127.0.0.1:18080/v1/chat/completions`，提供商 `cpa-gui`）；
