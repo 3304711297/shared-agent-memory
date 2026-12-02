@@ -701,178 +701,150 @@ function AntigravityQuotaChip({ ctx }) {
             ],
           }),
 
-          // 配额核心指标区
+          // 多账号凭据池明细卡
+          quotaData.googleQuotaAvailable !== false && quotaData.accounts && quotaData.accounts.length > 0 &&
+            jsxs('div', {
+              className: 'flex flex-col gap-1 p-2 rounded-lg bg-black/30 border border-white/5 text-[10px] font-mono',
+              children: [
+                jsxs('div', {
+                  className: 'flex items-center justify-between text-(--ui-text-quaternary) pb-0.5 border-b border-white/5',
+                  children: [
+                    jsx('span', { children: `凭据池 (${quotaData.accounts.length} 账号)` }),
+                    jsx('span', { className: 'text-emerald-400/90 font-sans', children: '轮询负载中' }),
+                  ],
+                }),
+                quotaData.accounts.map((acc) => {
+                  const isSelected = acc.account === viewingAccount.account
+                  return jsxs('button', {
+                    type: 'button',
+                    key: acc.account,
+                    onClick: () => {
+                      setSelectedEmail(acc.account)
+                      haptic?.('tap')
+                    },
+                    className: cn(
+                      'w-full text-left flex flex-col gap-0.5 py-1 px-1.5 rounded transition-all cursor-pointer',
+                      isSelected
+                        ? 'bg-emerald-500/15 ring-1 ring-emerald-500/30 text-(--foreground)'
+                        : 'hover:bg-white/5 text-(--ui-text-tertiary)'
+                    ),
+                    children: [
+                      jsxs('div', {
+                        className: 'flex items-center justify-between w-full',
+                        children: [
+                          jsxs('div', {
+                            className: 'flex items-center gap-1.5 truncate max-w-[150px]',
+                            children: [
+                              acc.isActive
+                                ? jsx('span', { className: 'w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 shadow-sm shadow-emerald-400/50' })
+                                : jsx('span', { className: 'w-1.5 h-1.5 rounded-full bg-zinc-600 shrink-0' }),
+                              jsx('span', {
+                                className: cn('truncate text-[10px]', isSelected ? 'font-semibold text-white' : 'text-zinc-300'),
+                                children: acc.account,
+                              }),
+                              acc.isActive &&
+                                jsx('span', {
+                                  className: 'text-[9px] px-1 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0',
+                                  children: '活跃',
+                                }),
+                              isSelected && !acc.isActive &&
+                                jsx('span', {
+                                  className: 'text-[9px] px-1 py-0.5 rounded bg-amber-500/20 text-amber-300 shrink-0',
+                                  children: '查看',
+                                }),
+                            ],
+                          }),
+                          jsxs('div', {
+                            className: 'flex items-center gap-1 shrink-0 text-[9px]',
+                            children: [
+                              jsxs('span', { className: getTextColor(acc.quota5h), children: ['5h: ', acc.quota5h, '%'] }),
+                              jsx('span', { className: 'text-white/20', children: '|' }),
+                              jsxs('span', { className: getTextColor(acc.quotaWeekly), children: ['周: ', acc.quotaWeekly, '%'] }),
+                            ],
+                          }),
+                        ],
+                      }),
+                      jsxs('div', {
+                        className: 'flex items-center justify-between text-[8.5px] text-(--ui-text-quaternary) pt-0.5 border-t border-white/5',
+                        children: [
+                          jsxs('span', {
+                            className: 'truncate max-w-[145px]',
+                            title: `5h 滚动重置: ${acc.reset5h || '--'}`,
+                            children: ['⏳5h: ', formatResetTime(acc.reset5h, formatMode, true)],
+                          }),
+                          jsxs('span', {
+                            className: 'truncate max-w-[145px] text-right',
+                            title: `周额度重置: ${acc.resetWeekly || '--'}`,
+                            children: ['⏳周: ', formatResetTime(acc.resetWeekly, formatMode, true)],
+                          }),
+                        ],
+                      }),
+                    ],
+                  })
+                }),
+              ],
+            }),
+
+          // 配额核心指标区（Magpie 本地日志观测 + WorkBuddy 网关简卡）
           jsxs('div', {
             className: 'flex flex-col gap-3 py-1',
             children: [
-              quotaData.googleQuotaAvailable === false
-                ? jsxs('div', {
-                    className: 'flex flex-col gap-2',
-                    children: [
-                      jsxs('div', {
-                        className: 'grid grid-cols-3 gap-2 text-center',
-                        children: [
-                          jsxs('div', {
-                            className: 'p-2 rounded-lg bg-black/25 border border-white/5 flex flex-col gap-0.5',
-                            children: [
-                              jsx('span', { className: 'text-[10px] text-(--ui-text-tertiary)', children: '今日调用' }),
-                              jsx('span', {
-                                className: 'font-mono text-xs font-bold text-emerald-400',
-                                children: `${quotaData.magpie?.today?.calls ?? 0} 次`,
-                              }),
-                            ],
-                          }),
-                          jsxs('div', {
-                            className: 'p-2 rounded-lg bg-black/25 border border-white/5 flex flex-col gap-0.5',
-                            children: [
-                              jsx('span', { className: 'text-[10px] text-(--ui-text-tertiary)', children: '缓存命中' }),
-                              jsx('span', {
-                                className: 'font-mono text-xs font-bold text-cyan-400',
-                                children: `${quotaData.magpie?.today?.cacheHitPercent ?? 0}%`,
-                              }),
-                            ],
-                          }),
-                          jsxs('div', {
-                            className: 'p-2 rounded-lg bg-black/25 border border-white/5 flex flex-col gap-0.5',
-                            children: [
-                              jsx('span', { className: 'text-[10px] text-(--ui-text-tertiary)', children: '今日输出' }),
-                              jsx('span', {
-                                className: 'font-mono text-xs font-bold text-zinc-200',
-                                children: fmtCompactTokens((quotaData.magpie?.today?.outputTokens ?? 0) + (quotaData.magpie?.today?.thinkingTokens ?? 0)),
-                              }),
-                            ],
-                          }),
-                        ],
-                      }),
-                      quotaData.magpie?.recent?.model &&
-                        jsxs('div', {
-                          className: 'px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/5 flex items-center justify-between text-[0.6875rem] font-mono',
-                          children: [
-                            jsx('span', {
-                              className: 'text-(--ui-text-secondary) truncate max-w-44',
-                              title: quotaData.magpie.recent.model,
-                              children: quotaData.magpie.recent.model,
-                            }),
-                            jsx('span', {
-                              className: 'text-(--ui-text-tertiary)',
-                              children: `上下文 ${fmtCompactTokens(quotaData.magpie.recent.contextTokens)}`,
-                            }),
-                          ],
+              quotaData.googleQuotaAvailable === false &&
+                jsxs('div', {
+                  className: 'flex flex-col gap-2',
+                  children: [
+                jsxs('div', {
+                  className: 'grid grid-cols-3 gap-2 text-center',
+                  children: [
+                    jsxs('div', {
+                      className: 'p-2 rounded-lg bg-black/25 border border-white/5 flex flex-col gap-0.5',
+                      children: [
+                        jsx('span', { className: 'text-[10px] text-(--ui-text-tertiary)', children: '今日调用' }),
+                        jsx('span', {
+                          className: 'font-mono text-xs font-bold text-emerald-400',
+                          children: `${quotaData.magpie?.today?.calls ?? 0} 次`,
                         }),
-                    ],
-                  })
-                : jsxs('div', {
-                    className: 'flex flex-col gap-3',
-                    children: [
-              // 5 小时额度条
-              jsxs('div', {
-                className: 'flex flex-col gap-1.5',
-                children: [
-                  jsxs('div', {
-                    className: 'flex items-center justify-between text-xs',
-                    children: [
-                      jsxs('div', {
-                        className: 'flex items-center gap-1.5',
-                        children: [
-                          jsx('span', {
-                            className: 'text-(--ui-text-secondary) font-medium',
-                            children: 'Gemini 5h 滚动额度',
-                          }),
-                          !viewingAccount.isActive &&
-                            jsx('span', {
-                              className: 'text-[9px] px-1 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono',
-                              children: '待机预览',
-                            }),
-                        ],
-                      }),
-                      jsxs('span', {
-                        className: cn('font-mono font-semibold', getTextColor(viewingAccount.quota5h != null ? viewingAccount.quota5h : quotaData.quota5h)),
-                        children: [viewingAccount.quota5h != null ? viewingAccount.quota5h : quotaData.quota5h, '%'],
-                      }),
-                    ],
-                  }),
-                  jsx('div', {
-                    className: 'h-1.5 w-full rounded-full bg-white/10 overflow-hidden',
-                    children: jsx('div', {
-                      className: cn(
-                        'h-full rounded-full transition-all duration-500',
-                        getProgressColor(viewingAccount.quota5h != null ? viewingAccount.quota5h : quotaData.quota5h)
-                      ),
-                      style: { width: `${Math.min(100, Math.max(0, viewingAccount.quota5h != null ? viewingAccount.quota5h : (quotaData.quota5h != null ? quotaData.quota5h : 100)))}%` },
+                      ],
                     }),
-                  }),
-                  jsxs('div', {
-                    className: 'flex items-center justify-between text-[0.6875rem] text-(--ui-text-tertiary)',
-                    children: [
-                      jsx('span', { children: '⏳ 重置倒计时' }),
-                      jsx('button', {
-                        type: 'button',
-                        onClick: toggleFormat,
-                        title: '点击切换 相对/绝对 显示格式',
-                        className: 'font-mono text-zinc-300 hover:text-white cursor-pointer transition-colors',
-                        children: formatResetTime(viewingAccount.reset5h || quotaData.reset5h, formatMode),
-                      }),
-                    ],
-                  }),
-                ],
-              }),
-
-              jsx(Separator, { className: 'bg-white/5 my-0.5' }),
-
-              // 周额度条
-              jsxs('div', {
-                className: 'flex flex-col gap-1.5',
-                children: [
-                  jsxs('div', {
-                    className: 'flex items-center justify-between text-xs',
-                    children: [
-                      jsxs('div', {
-                        className: 'flex items-center gap-1.5',
-                        children: [
-                          jsx('span', {
-                            className: 'text-(--ui-text-secondary) font-medium',
-                            children: 'Gemini 本周总配额',
-                          }),
-                          !viewingAccount.isActive &&
-                            jsx('span', {
-                              className: 'text-[9px] px-1 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono',
-                              children: '待机预览',
-                            }),
-                        ],
-                      }),
-                      jsxs('span', {
-                        className: cn('font-mono font-semibold', getTextColor(viewingAccount.quotaWeekly != null ? viewingAccount.quotaWeekly : quotaData.quotaWeekly)),
-                        children: [viewingAccount.quotaWeekly != null ? viewingAccount.quotaWeekly : quotaData.quotaWeekly, '%'],
-                      }),
-                    ],
-                  }),
-                  jsx('div', {
-                    className: 'h-1.5 w-full rounded-full bg-white/10 overflow-hidden',
-                    children: jsx('div', {
-                      className: cn(
-                        'h-full rounded-full transition-all duration-500',
-                        getProgressColor(viewingAccount.quotaWeekly != null ? viewingAccount.quotaWeekly : quotaData.quotaWeekly)
-                      ),
-                      style: { width: `${Math.min(100, Math.max(0, viewingAccount.quotaWeekly != null ? viewingAccount.quotaWeekly : (quotaData.quotaWeekly != null ? quotaData.quotaWeekly : 100)))}%` },
+                    jsxs('div', {
+                      className: 'p-2 rounded-lg bg-black/25 border border-white/5 flex flex-col gap-0.5',
+                      children: [
+                        jsx('span', { className: 'text-[10px] text-(--ui-text-tertiary)', children: '缓存命中' }),
+                        jsx('span', {
+                          className: 'font-mono text-xs font-bold text-cyan-400',
+                          children: `${quotaData.magpie?.today?.cacheHitPercent ?? 0}%`,
+                        }),
+                      ],
                     }),
-                  }),
+                    jsxs('div', {
+                      className: 'p-2 rounded-lg bg-black/25 border border-white/5 flex flex-col gap-0.5',
+                      children: [
+                        jsx('span', { className: 'text-[10px] text-(--ui-text-tertiary)', children: '今日输出' }),
+                        jsx('span', {
+                          className: 'font-mono text-xs font-bold text-zinc-200',
+                          children: fmtCompactTokens((quotaData.magpie?.today?.outputTokens ?? 0) + (quotaData.magpie?.today?.thinkingTokens ?? 0)),
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+                quotaData.magpie?.recent?.model &&
                   jsxs('div', {
-                    className: 'flex items-center justify-between text-[0.6875rem] text-(--ui-text-tertiary)',
+                    className: 'px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/5 flex items-center justify-between text-[0.6875rem] font-mono',
                     children: [
-                      jsx('span', { children: '⏳ 完全刷新' }),
-                      jsx('button', {
-                        type: 'button',
-                        onClick: toggleFormat,
-                        title: '点击切换 相对/绝对 显示格式',
-                        className: 'font-mono text-zinc-300 hover:text-white cursor-pointer transition-colors',
-                        children: formatResetTime(viewingAccount.resetWeekly || quotaData.resetWeekly, formatMode),
+                      jsx('span', {
+                        className: 'text-(--ui-text-secondary) truncate max-w-44',
+                        title: quotaData.magpie.recent.model,
+                        children: quotaData.magpie.recent.model,
+                      }),
+                      jsx('span', {
+                        className: 'text-(--ui-text-tertiary)',
+                        children: `上下文 ${fmtCompactTokens(quotaData.magpie.recent.contextTokens)}`,
                       }),
                     ],
                   }),
-                ],
-              }),
-                    ],
-                  }),
+              ],
+            }),
 
               // WorkBuddy 网关探测简卡（含账号与积分）
               jsxs('div', {
@@ -1439,105 +1411,121 @@ function QuotaPage({ ctx }) {
             ],
           }),
 
-          // 核心两列指标：5h 与 每周总配额
-          jsxs('div', {
-            className: 'grid grid-cols-1 md:grid-cols-2 gap-4',
-            children: [
-              // 5 小时卡
-              jsxs('div', {
-                className: 'p-4 rounded-xl bg-black/20 border border-white/5 flex flex-col gap-3',
-                children: [
-                  jsxs('div', {
-                    className: 'flex items-center justify-between',
-                    children: [
-                      jsxs('div', {
-                        className: 'flex items-center gap-2',
-                        children: [
-                          jsx('span', { className: 'text-xs text-(--ui-text-secondary) font-medium', children: 'Gemini 5h 滚动额度' }),
-                          !viewingAccount.isActive &&
-                            jsx('span', {
-                              className: 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300',
-                              children: '待机预览',
-                            }),
-                        ],
-                      }),
-                      jsxs('span', {
-                        className: cn('font-mono text-2xl font-bold tracking-tight', getTextColor(viewingAccount.quota5h != null ? viewingAccount.quota5h : data.quota5h)),
-                        children: [(viewingAccount.quota5h != null ? viewingAccount.quota5h : data.quota5h) != null ? (viewingAccount.quota5h != null ? viewingAccount.quota5h : data.quota5h) : 100, '%'],
-                      }),
-                    ],
-                  }),
-                  jsx('div', {
-                    className: 'h-2 w-full rounded-full bg-white/10 overflow-hidden',
-                    children: jsx('div', {
-                      className: cn('h-full rounded-full transition-all duration-500', getProgressColor(viewingAccount.quota5h != null ? viewingAccount.quota5h : data.quota5h)),
-                      style: { width: `${Math.min(100, Math.max(0, viewingAccount.quota5h != null ? viewingAccount.quota5h : (data.quota5h != null ? data.quota5h : 100)))}%` },
+          // 多账号池卡
+          data.googleQuotaAvailable !== false && data.accounts && data.accounts.length > 0 &&
+            jsxs('div', {
+              className: 'p-4 rounded-xl bg-black/20 border border-white/5 flex flex-col gap-2.5',
+              children: [
+                jsxs('div', {
+                  className: 'flex items-center justify-between text-xs font-medium',
+                  children: [
+                    jsxs('span', {
+                      className: 'text-(--ui-text-secondary)',
+                      children: [`Antigravity 凭据池 (${data.accounts.length}个账号)`],
                     }),
-                  }),
-                  jsxs('div', {
-                    className: 'flex items-center justify-between text-xs text-(--ui-text-tertiary)',
-                    children: [
-                      jsx('span', { children: '⏳ 重置时间' }),
-                      jsx('button', {
-                        type: 'button',
-                        onClick: toggleFormat,
-                        className: 'font-mono text-zinc-300 hover:text-white transition-colors cursor-pointer',
-                        title: '点击切换 相对倒计时 / 绝对具体时刻',
-                        children: formatResetTime(viewingAccount.reset5h || data.reset5h, formatMode),
-                      }),
-                    ],
-                  }),
-                ],
-              }),
-
-              // 每周总配额卡
-              jsxs('div', {
-                className: 'p-4 rounded-xl bg-black/20 border border-white/5 flex flex-col gap-3',
-                children: [
-                  jsxs('div', {
-                    className: 'flex items-center justify-between',
-                    children: [
-                      jsxs('div', {
-                        className: 'flex items-center gap-2',
-                        children: [
-                          jsx('span', { className: 'text-xs text-(--ui-text-secondary) font-medium', children: 'Gemini 每周总配额' }),
-                          !viewingAccount.isActive &&
-                            jsx('span', {
-                              className: 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300',
-                              children: '待机预览',
-                            }),
-                        ],
-                      }),
-                      jsxs('span', {
-                        className: cn('font-mono text-2xl font-bold tracking-tight', getTextColor(viewingAccount.quotaWeekly != null ? viewingAccount.quotaWeekly : data.quotaWeekly)),
-                        children: [(viewingAccount.quotaWeekly != null ? viewingAccount.quotaWeekly : data.quotaWeekly) != null ? (viewingAccount.quotaWeekly != null ? viewingAccount.quotaWeekly : data.quotaWeekly) : 100, '%'],
-                      }),
-                    ],
-                  }),
-                  jsx('div', {
-                    className: 'h-2 w-full rounded-full bg-white/10 overflow-hidden',
-                    children: jsx('div', {
-                      className: cn('h-full rounded-full transition-all duration-500', getProgressColor(viewingAccount.quotaWeekly != null ? viewingAccount.quotaWeekly : data.quotaWeekly)),
-                      style: { width: `${Math.min(100, Math.max(0, viewingAccount.quotaWeekly != null ? viewingAccount.quotaWeekly : (data.quotaWeekly != null ? data.quotaWeekly : 100)))}%` },
+                    jsx('span', {
+                      className: 'text-xs font-mono text-emerald-400/90',
+                      children: '● 轮询调度 · 会话粘性',
                     }),
+                  ],
+                }),
+                jsxs('div', {
+                  className: 'grid grid-cols-1 sm:grid-cols-2 gap-2.5',
+                  children: data.accounts.map((acc) => {
+                    const isSelected = acc.account === viewingAccount.account
+                    return jsxs('div', {
+                      key: acc.account,
+                      onClick: () => {
+                        setSelectedEmail(acc.account)
+                        haptic?.('tap')
+                      },
+                      className: cn(
+                        'p-3 rounded-lg border text-xs flex flex-col gap-2 transition-all font-mono cursor-pointer',
+                        isSelected
+                          ? 'bg-emerald-500/15 border-emerald-500/40 shadow-md ring-1 ring-emerald-500/30 text-(--foreground)'
+                          : 'bg-white/5 border-white/5 hover:border-white/20 text-(--ui-text-secondary)'
+                      ),
+                      children: [
+                        jsxs('div', {
+                          className: 'flex items-center justify-between text-[11px]',
+                          children: [
+                            jsxs('div', {
+                              className: 'flex items-center gap-1.5 truncate',
+                              children: [
+                                acc.isActive && jsx('span', { className: 'w-2 h-2 rounded-full bg-emerald-400 shrink-0 animate-pulse' }),
+                                !acc.isActive && jsx('span', { className: 'w-2 h-2 rounded-full bg-zinc-600 shrink-0' }),
+                                jsx('span', { className: cn('font-semibold truncate', isSelected ? 'text-white' : 'text-zinc-300'), children: acc.account }),
+                              ],
+                            }),
+                            jsxs('div', {
+                              className: 'flex items-center gap-1 shrink-0',
+                              children: [
+                                jsx('span', {
+                                  className: cn(
+                                    'text-[10px] px-1.5 py-0.5 rounded font-sans',
+                                    acc.isActive ? 'bg-emerald-500/20 text-emerald-300 font-medium' : 'bg-white/10 text-zinc-400'
+                                  ),
+                                  children: acc.isActive ? '当前活跃路由' : '待机轮询',
+                                }),
+                                isSelected && jsx('span', {
+                                  className: 'text-[10px] px-1.5 py-0.5 rounded font-sans bg-amber-500/20 text-amber-300 font-medium',
+                                  children: '当前展示',
+                                }),
+                              ],
+                            }),
+                          ],
+                        }),
+                        jsxs('div', {
+                          className: 'grid grid-cols-2 gap-2 pt-1.5 border-t border-white/5 text-[11px]',
+                          children: [
+                            jsxs('div', {
+                              className: 'flex flex-col gap-0.5',
+                              children: [
+                                jsxs('div', {
+                                  className: 'flex items-center justify-between',
+                                  children: [
+                                    jsx('span', { className: 'text-(--ui-text-tertiary) text-[10px]', children: '5h 滚动' }),
+                                    jsx('span', { className: cn('font-bold font-mono', getTextColor(acc.quota5h)), children: `${acc.quota5h}%` }),
+                                  ],
+                                }),
+                                jsxs('div', {
+                                  className: 'flex items-center gap-1 text-[9.5px] text-(--ui-text-quaternary) truncate',
+                                  title: `5h 重置时间: ${acc.reset5h || '--'}`,
+                                  children: [
+                                    jsx('span', { children: '⏳' }),
+                                    jsx('span', { className: 'truncate', children: formatResetTime(acc.reset5h, formatMode) }),
+                                  ],
+                                }),
+                              ],
+                            }),
+                            jsxs('div', {
+                              className: 'flex flex-col gap-0.5 border-l border-white/5 pl-2',
+                              children: [
+                                jsxs('div', {
+                                  className: 'flex items-center justify-between',
+                                  children: [
+                                    jsx('span', { className: 'text-(--ui-text-tertiary) text-[10px]', children: '周总配额' }),
+                                    jsx('span', { className: cn('font-bold font-mono', getTextColor(acc.quotaWeekly)), children: `${acc.quotaWeekly}%` }),
+                                  ],
+                                }),
+                                jsxs('div', {
+                                  className: 'flex items-center gap-1 text-[9.5px] text-(--ui-text-quaternary) truncate',
+                                  title: `周额度重置时间: ${acc.resetWeekly || '--'}`,
+                                  children: [
+                                    jsx('span', { children: '⏳' }),
+                                    jsx('span', { className: 'truncate', children: formatResetTime(acc.resetWeekly, formatMode) }),
+                                  ],
+                                }),
+                              ],
+                            }),
+                          ],
+                        }),
+                      ],
+                    })
                   }),
-                  jsxs('div', {
-                    className: 'flex items-center justify-between text-xs text-(--ui-text-tertiary)',
-                    children: [
-                      jsx('span', { children: '⏳ 周期完全刷新' }),
-                      jsx('button', {
-                        type: 'button',
-                        onClick: toggleFormat,
-                        className: 'font-mono text-zinc-300 hover:text-white transition-colors cursor-pointer',
-                        title: '点击切换 相对倒计时 / 绝对具体时刻',
-                        children: formatResetTime(viewingAccount.resetWeekly || data.resetWeekly, formatMode),
-                      }),
-                    ],
-                  }),
-                ],
-              }),
-            ],
-          }),
+                }),
+              ],
+            }),
                 ],
                 }),
 
