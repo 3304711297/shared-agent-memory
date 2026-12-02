@@ -312,9 +312,9 @@ function AntigravityQuotaChip({ ctx }) {
     claude5h: 100,
     claudeWeekly: 100,
     workbuddy: { status: 'offline', statusLabel: '未启动', rateLimit: null },
-    googleQuotaAvailable: true,
+    googleQuotaAvailable: false,
     magpie: null,
-    mode: 'cpa',
+    mode: 'magpie',
   })
 
   const toggleFormat = (e) => {
@@ -1184,9 +1184,9 @@ function QuotaPage({ ctx }) {
     quotaWeekly: 100,
     reset5h: null,
     resetWeekly: null,
-    source: 'Google 官方直连 (EasyCLIProxyAPI)',
-    plan: 'Google AI Pro',
-    account: '...',
+    source: 'Magpie Antigravity 插件 (本地日志观测)',
+    plan: 'Magpie 托管',
+    account: 'Magpie (agy-bridge)',
     claude5h: 100,
     claudeWeekly: 100,
     workbuddy: { status: 'offline', statusLabel: '未启动', note: '本地反代服务待机中 (端口 8787)', rateLimit: null },
