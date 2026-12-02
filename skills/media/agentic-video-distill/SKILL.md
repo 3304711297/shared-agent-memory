@@ -16,11 +16,11 @@ metadata:
 
 ## 核心设计原则与架构演进（2026-10 升级）
 
-1. **优先当前会话原生分析，严禁盲目调用外部云端脚本**：
-   - **痛点与反思**：早期设计的外部云端子脚本/后台代理路线（如 `agentic-video-cpa.py` / `distill_openrouter.py`），初衷是为主会话节省上下文 Token。但在实际运行中，子脚本需要执行环境检查、多轮次 Shell 命令交互、繁琐重试与大段 Markdown 切片跨进程传输，**不仅没有节约 Token，反而因额外调用消耗了更多 Token**，且增加了网络中断与鉴权失败点。
-   - **最新铁律**：**除非用户在指令中明确强调/要求使用外部云端模型，默认一律优先在当前会话内直接使用当前模型调用 `video_analyze` 分析视频**。
+1. **统一走当前会话插件原生视频处理指令，严禁盲目调用外部云端脚本**：
+   - **痛点与反思**：早期设计的外部云端子脚本/后台代理路线（如 `agentic-video-cpa.py` / `distill_openrouter.py` 以及已废弃的 Google AI Studio 直连脚本 `distill.py`），不仅增加环境检查、跨进程传输与额外 Token 消耗，还引入鉴权与网络抖动故障点。
+   - **最新铁律（2026-12-02 统一规范）**：**统一走 magpie 当前 Antigravity 插件规定的视频处理链路（不固定具体模型）**——优先尝试在当前会话调用 `video_analyze`；若当前桥接（`magpie-agy-bridge`）不支持 `video_url` block，立即改用 `ffmpeg` 抽 `2x2` 接触表走 `vision_analyze`（带内嵌字幕与 PPT 时可直接完整读取）。Google AI Studio API 已彻底停用并从本技能与规范中移除。
 2. **原生视听一体优先，杜绝无谓的音频二次分析（Whisper 按需辅助）**：
-   - **底层机理**：现代多模态大模型（如当前运行的 Gemini 3.8 Flash）在通过 `video_analyze` 接收 MP4 容器时，原生在注意力层同时处理视频画面帧与内嵌音频轨。模型在识别画面 PPT/BIOS 菜单 OCR 的同时，已经完整理解了原片解说语音，一轮调用即可实现视听一体化理解；
+   - **底层机理**：支持 `video_url` 的多模态大模型在通过 `video_analyze` 接收 MP4 容器时，原生在注意力层同时处理视频画面帧与内嵌音频轨；而在走 `magpie-agy-bridge` 抽 `2x2` 接触表走 `vision_analyze` 时，有字幕的视频也可直接从画面读取全部字幕与 PPT，无需额外跑 Whisper；
    - **拒绝盲目二次提取**：若当前模型已具备原生音视频能力，**严禁无条件机械执行 ffmpeg 提取 WAV + Whisper 二次转录**。避免在本地未配置 Whisper 时引发报错阻塞，更避免同一段音频被重复分析消耗成倍的算力与上下文 Token；
    - **Whisper 的精准适用场景（按需介入）**：
      - **纯视觉降级路**：当主模型不支持视频输入，回退到抽帧拼图/接触表（`vision_analyze`）纯画面路线时，画面完全缺失音频，此时必须结合 Whisper 提取音频作为听觉轨道补充；
@@ -43,15 +43,14 @@ metadata:
 
 | 优先级 | 路线 | 适用条件 | 操作流程 / 命令 |
 |---|---|---|---|
-| **① 首选（默认）** | **当前会话原生视听一体分析** | **默认必走**（当前模型支持视频，一轮搞定视听） | `video_analyze(video_url=..., question=...)`<br>模型原生听音看画，一轮交付 |
+| **① 首选（默认）** | **当前会话插件链路（`video_analyze` / `vision_analyze`）** | **默认必走**（magpie Antigravity 插件当前主模型，不固定具体模型） | 优先 `video_analyze`；若桥接不支持 `video_url`，用 `ffmpeg` 抽 `2x2` 接触表走 `vision_analyze` |
 | ② 辅助 | **纯视觉抽帧 + Whisper 辅助补齐** | 仅在纯视觉模型（无音频能力）或生僻词疑难核对时 | 1. 接触表抽帧 `vision_analyze`<br>2. `ffmpeg` 提取音频 $\to$ `whisper` 文本补充 |
 | ③ 备选 | **cpa 端点工具集路线** | 仅在当前主模型不支持视频输入（报「内容已被过滤」）或用户明确指定 cpa 时 | `python scripts/agentic-video-cpa.py <视频>` |
 | ④ 备选 | **OpenRouter 免费切片路线** | 用户显式指定 OpenRouter 渠道或配额告急时 | `python scripts/distill_openrouter.py <视频>` |
-| ⑤ 备选 | **distill.py Google 官方直连** | 用户显式要求官方直连且持有有效 Key | `python scripts/distill.py <视频>` |
 
 ### `video_analyze` 的失效模式（本机实测）
 
-`video_analyze` 把视频交给**主聊天模型链路**，而非 `auxiliary.vision`。主模型是 deepseek-v4.1-flash 时不支持视频输入，直接返回「当前模型不支持视频输入，视频内容已被过滤」。**这与图片不同**——`vision_analyze` 走 `auxiliary.vision`（provider=auto），能正常看图，所以「图片能看」不代表「视频能看」，不要据此误判工具坏了。
+`video_analyze` 把视频交给**主聊天模型链路**，而非 `auxiliary.vision`。当主模型不支持视频输入（如返回「当前模型不支持视频输入，视频内容已被过滤」），或经 `magpie-agy-bridge` 时返回 `agy bridge: a content block of type "video_url" is not supported`（HTTP 400），**不要重试 `video_analyze`**——`vision_analyze` 走图片链路仍完全可用，对带字幕/PPT 的视频直接用 `ffmpeg -vf "fps=1/12,scale=960:-1,tile=2x2"` 抽 `2x2` 接触表走 `vision_analyze` 即可完整提取（无字幕时按需辅以 Whisper）。**这与图片不同**——`vision_analyze` 能正常看图，所以「图片能看」不代表「`video_url` 能过」，不要据此误判工具坏了。
 
 **两层闸门，按顺序排查（2026-11-04 实测）**：
 
@@ -59,6 +58,14 @@ metadata:
 2. **模态闸（主模型）**：体积过了仍回「当前模型不支持视频解析」——这时别再折腾编码，直接走下面的 cpa 路线。
 
 > ⚠️ **cpa 脚本里的 `Authorization: Bearer <key>` 在 terminal 输出里会被脱敏成 `***`**：用 `search_files` 或 `read_file` 看到 `***` 是 Hermes 的密钥脱敏，不是文件坏了、也不是占位符。**不要因此去改脚本**（改了反而破坏）；直接用 `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:18080/v1/models` 确认端点活着（返回 401 也算活着，说明鉴权生效），然后直接跑。
+
+### 交叉验证环节的 `vision_analyze` 超时与 cpa 长跑（2026-11-11 实测）
+
+`vision_analyze` 走 `auxiliary.vision`，与 cpa 端点不是同一条链路。在 cpa 长跑（8 轮 × 12.7 MB base64）刚结束后，`vision_analyze` 曾对同一批帧连续 5 次 120s 超时，连 360px 缩小图也一样——属外部 provider 拥塞，不是图片体积问题。**不要在同一张图上反复重试**：换一条独立链路，用 cpa 端点的**另一个模型**（如 `gemini-3-flash`，区别于主分析用的 `gemini-3.8-flash-high`）对裁剪图做单次逐字取证，26s 即可返回。这既满足「不同模型独立复核」的消差要求，又绕开故障链路。
+
+另两条实测成本：
+- cpa 主分析**每轮都重传整段 base64 视频**，8 轮工具调用实测约 11 分钟；前台 `terminal` 跑会撞 420s 上限被 kill 且零输出。**首次就以后台进程启动**（`terminal(background=True)` + `process_manage(wait)`），并让 `--workdir` 落在 scratch 以便帧缓存复用与收尾清理。
+- 交叉复核发现主分析结论中低分辨率小字（如「网络问题/丢包 0%/客户端每秒帧数 420」）未被独立确认时，在文档里标注「画面小字无法独立确认」即可，不要再开多轮裁切——收尾优先级高于无限复核。
 
 ### cpa 端点工具集路线（本机首选 fallback）
 
@@ -101,13 +108,6 @@ python scripts/distill_openrouter.py "<视频路径>" -o "<输出.md>"
      hermes chat --provider openrouterfree -m stealth/space-bunny-alpha -q "请使用多模态能力分析本地切片..." --oneshot
      ```
 
-### `distill.py`（Google 官方直连）的已知坑
-
-- **中文文件名必失败**：`files.upload` 的 multipart 头按 ascii 编码，路径含中文报 `'ascii' codec can't encode characters in position 0-3`。先复制成 ASCII 文件名（如 `clip.mp4`）再上传。
-- **候选模型名可能全部失配**：脚本内置候选队列是 `gemini-3.8/3.7/3.6-flash` 等，但**实际 Key 上可用的模型 ID 需现查**（`client.models.list()`）。曾实测某 Key 只有 `gemini-3.5-flash` / `gemini-3-flash-preview` / `gemini-3.1-pro-preview`，候选队列全落空。
-- **`g​emini-3.1-pro-preview` 可能返回空串**（上传成功、`LEN 0`），而 `g​emini-3-flash-preview` 会返回内容但幻觉严重（见上）。官方直连路线对本机屏录的可靠性低于 cpa 路线。
-- **出口 SSL 不稳**：经本地代理访问 `generativelanguage.googleapis.com` 时实测间歇性 `SSL: UNEXPECTED_EOF_WHILE_READING`，需退避重试（脚本已含 Key 轮询，但同一 Key 内的连接抖动仍需外层重试）。
-
 ---
 
 ## Operating Workflow (执行规程)
@@ -120,34 +120,27 @@ python scripts/distill_openrouter.py "<视频路径>" -o "<输出.md>"
   - YouTube：确认为公开可访问链接（`https://youtu.be/...` 或 `https://www.youtube.com/watch?v=...`）；
   - B 站视频：优先使用 `bilibili-content` 抓取 360p 轻量流（`qn=16`，体积仅 5~15MB）保存至本地 scratch 临时目录（如 `$LOCALAPPDATA/Temp/bili_temp.mp4`）。
 
-### 2. 执行双轨分析（当前会话原生 · 默认首选）
-若用户未明确指定调用外部云端，**默认一律在当前会话执行视听双轨比对**，严禁擅自唤起外部云端子脚本：
-1. **画面轨（video_analyze）**：
-   调用 `video_analyze(video_url="<本地视频绝对路径>", question="<结构化提炼提示词>")`。
+### 2. 执行当前会话插件多模态分析（magpie Antigravity 插件 · 默认首选）
+统一在当前会话直接走 magpie 当前 Antigravity 插件链路（不固定具体模型），严禁擅自唤起外部云端子脚本或 Google AI Studio API：
+1. **原生视听一体分析（`video_analyze`）**：
+   优先调用 `video_analyze(video_url="<本地视频绝对路径>", question="<结构化提炼提示词>")`。若桥接返回 `video_url is not supported`，立即切至 `ffmpeg` 抽 `2x2` 接触表（`fps=1/12,scale=960:-1,tile=2x2`）并用 `vision_analyze` 逐批读取（自带字幕与 PPT 时一轮即可完整提取）。
    结构化提炼提示词须涵盖：核心大纲、菜单层级路径、报错事件码/APIC ID、确切键值与操作红线。
-2. **音频轨（Whisper 本地转录）**：
-   提取音频并运行本地 Whisper（优先默认推荐 `small` 模型）：
+2. **Whisper 按需辅助（仅限纯视觉降级或生僻词存疑时）**：
+   若当前模型已原生完成音视频联合理解，**禁止无条件机械跑 Whisper**。仅在降级至 `vision_analyze` 抽帧或遇生僻专有名词存疑时，按需提取音频运行本地 Whisper（推荐 `small` 模型）交叉核对：
    ```bash
    ffmpeg -y -v error -i "<视频路径>" -vn -acodec pcm_s16le -ar 16000 "<音频.wav>"
    python -c "import whisper; model=whisper.load_model('small'); res=model.transcribe(r'<音频.wav>', language='zh'); print(res['text'])"
    ```
-3. **双轨交叉校对与消差**：
-   对照 Whisper 语音转录与 `video_analyze` 提取的画面切片，以音频语义核准 OCR 画面模糊，以画面实据纠正同音生僻术语，彻底杜绝单模态脑补与幻觉。
-4. **即时清理**：
-   双轨提取完成后立即删除本地临时 `.mp4` 和 `.wav` 文件，保持环境零残留。
+3. **即时清理**：
+   分析完成后立即删除本地临时 `.mp4` 和 `.wav` 文件，保持环境零残留。
 
-### 3. 备选云端脚本（仅在用户显式指定或主模型不支持视频时触发）
+### 3. 备选外部脚本（仅在主模型不支持视频或用户显式指定时触发）
 - 若用户明确要求走 cpa 端点或主模型报“已被过滤”：`python "<SKILL_DIR>/scripts/agentic-video-cpa.py" "<视频>" -o "<输出.md>"`
 - 若用户明确要求 OpenRouter 渠道：`python "<SKILL_DIR>/scripts/distill_openrouter.py" "<视频>" -o "<输出.md>"`
-- 若用户明确要求官方直连且提供有效 Key：`python "<SKILL_DIR>/scripts/distill.py" "<视频>" -o "<输出.md>"`
 
 ---
 
-## 批量场景的配额纪律（务必遵守）
+## 批量场景的速率纪律（务必遵守）
 
-免费档 Gemini 配额为 **每模型 20 次/窗口**，因此：
-
-- **绝不要并行跑多个 distill**：多路并发会在几秒内把配额打爆，此时 `gemini-3.8-flash` 与平替的 `gemini-3.7-flash` 会同时返回 `quota_exceeded`，脚本按 Key 轮询（Key #1 → Key #2）也救不回来，症状是「所有候选模型均未能返回有效分析内容」。
-- **批量一律单路串行 + 间隔**：一个进程内 `for` 循环逐个跑，条目之间 `sleep 60`，失败重试之间 `sleep 180`，并让循环跳过已产出的文件（`[ -f "$OUT" ] && continue`）。这样即使中途被限流，已完成的结果也保住了。
-- **已被配额挡住时不要硬等**：同一视频连续 3 次重试仍失败，就换 `vision_analyze` 抽帧拼图路线（见 `bilibili-content` 技能第 4 节），不要无限重试。
-- 命中 `high demand`（`api_error`）也计入重试预算；它与 `quota_exceeded` 的处置相同，都是换路而不是加并发。
+- **避免高并发刷爆工具配额**：批量分析多条视频时建议串行或低并发推进，并在失败重试之间留出退避间隔，跳过已产出的结果文件（`[ -f "$OUT" ] && continue`）。
+- **受限时及时换路**：同一视频连续 3 次 `video_analyze` 重试仍失败，改用 `vision_analyze` 抽帧拼图路线（见 `bilibili-content` 技能第 4 节），不要无限重试。

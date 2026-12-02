@@ -1,4 +1,4 @@
-Model routing: never hardcode a model name. Live model = session header (Model/Provider); persistent default = $HERMES_HOME/config.yaml 'model:' (default/provider/base_url). 'providers:' entries (cpa 127.0.0.1:18080, openrouter) are candidates only — verify the endpoint is listening before treating one as active. auxiliary.* stays 'auto' — never change.
+Model routing: never hardcode a model name. Live model = session header (Model/Provider); persistent default = $HERMES_HOME/config.yaml 'model:' (default/provider/base_url). 'providers:' entries (magpie Antigravity plugin, workbuddy2api 127.0.0.1:8787, cpa 127.0.0.1:18080, openrouter) are candidates only — verify the endpoint is listening before treating one as active. auxiliary.* stays 'auto' — never change.
 §
 gh account: 3304711297. Edge Dev + chrome-devtools MCP (connect-only) + deepwiki MCP.
 §

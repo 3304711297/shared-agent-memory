@@ -81,14 +81,9 @@ If subtitles are disabled or missing, extract a lightweight video stream for mul
    # Save to scratch folder, e.g. $LOCALAPPDATA/Temp/bili_temp.mp4
    ```
 
-4. **Multimodal Analysis & Whisper Dual-Track (当前会话优先 · 视听双轨消差)**:
-   - **优先当前会话直接分析**：在用户未明确强调调用外部云端时，严禁唤起外部子脚本，直接在当前会话使用当前模型调用 `video_analyze(video_url="C:/.../bili_temp.mp4", question="...")`，提取屏幕画面事实、菜单层级与结构化结论；
-   - **强制结合 Whisper 语音转录**：使用 `ffmpeg` 从临时 mp4 提取音频并调用本地 Whisper（默认加载 `small` 模型）转录语音全文：
-     ```bash
-     ffmpeg -y -v error -i bili_temp.mp4 -vn -acodec pcm_s16le -ar 16000 bili_temp.wav
-     python -c "import whisper; model=whisper.load_model('small'); res=model.transcribe('bili_temp.wav', language='zh'); print(res['text'])"
-     ```
-   - **双轨交叉校对与消差**：将 Whisper 语音转录与 `video_analyze` 提取的画面切片逐项比对，以音频校正 OCR 辨识模糊，以画面实据纠正同音生僻术语，彻底杜绝单模态脑补与幻觉；
+4. **Multimodal Analysis & Native Audiovisual Understanding (当前会话优先 · 原生视听一体)**:
+   - **优先当前会话直接分析**：统一走 magpie 当前 Antigravity 插件链路（不固定具体模型），严禁唤起外部 Google AI Studio API 或子脚本。在当前会话优先使用 `video_analyze(video_url="C:/.../bili_temp.mp4", question="...")`；若 `magpie-agy-bridge` 拒绝 `video_url`（HTTP 400），立即改用 `ffmpeg` 抽 `2x2` 接触表（`fps=1/12,scale=960:-1,tile=2x2`）并通过 `vision_analyze` 逐批读取画面与内嵌字幕；
+   - **Whisper 按需辅助（拒绝盲目二次分析）**：当当前模型原生具备视频与音频理解能力时，严禁机械重复执行“ffmpeg 抽音频 + Whisper 二次转录”，避免在无 Whisper 环境报错或浪费翻倍的算力与 Token。仅在降级至纯视觉抽帧接触表（`vision_analyze` 路线，无音频流）或遇生僻专有名词严重存疑时，才按需提取音频运行本地 Whisper 做文字辅助核对；
    - **备选云端降级**：仅在当前主模型不支持视频输入（报“视频内容已被过滤”）或用户明确指定云端时，才调用 `agentic-video-distill` 的 cpa / OpenRouter 脚本。
 
 5. **Mandatory Immediate Cleanup**:
@@ -96,7 +91,7 @@ If subtitles are disabled or missing, extract a lightweight video stream for mul
 
 ### 4. Subtitle-less video via frame sheets (`vision_analyze` fallback)
 
-When `distill.py` is quota-blocked or unavailable, do NOT hand-roll whisper/ffmpeg-per-frame loops. Build a **contact sheet** and read it with `vision_analyze`:
+When `video_analyze` is quota-blocked or unavailable, do NOT hand-roll whisper/ffmpeg-per-frame loops. Build a **contact sheet** and read it with `vision_analyze`:
 
 ```bash
 # 3 sheets of 12 frames each (4x3 tile) covering a ~9 min video
