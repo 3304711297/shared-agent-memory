@@ -87,6 +87,11 @@ hermes config set auxiliary.vision.provider <your_provider>
 hermes config set auxiliary.vision.model <model_name>
 ```
 
+### Reasoning effort `ultra`/`max`/`minimal` falls back to `medium` (8000) on non-adaptive `anthropic_messages` providers
+- **Symptom**: Setting `agent.reasoning_effort: "ultra"` (or `"max"` / `"minimal"`) sends `budget_tokens: 8000` (`medium`) when using a non-Claude, non-Kimi model over `api_mode: anthropic_messages` (e.g., custom/local gateways serving Gemini or other models).
+- **Cause**: `_supports_adaptive_thinking()` returns `False`, so `_thinking_kwargs()` in `agent/anthropic_adapter.py` reads `THINKING_BUDGET.get(effort, 8000)` where `THINKING_BUDGET` only defines `xhigh`/`high`/`medium`/`low` (tracked upstream in `NousResearch/hermes-agent#61334`).
+- **Workaround**: Set `reasoning_effort` (or per-model `reasoning_overrides`) to `"xhigh"` (`32000`) or `"high"` (`16000`).
+
 ### "Reset permissions" / auto-approving everything
 See `references/security-privacy.md` — wipe the "Always allow" stores, don't touch yolo mode.
 
