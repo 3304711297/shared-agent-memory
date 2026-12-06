@@ -17,7 +17,7 @@
 1. **唯一历史真源与完整字段扩展**：
    - `<sid>.jsonl` (L2) 为**唯一历史真源**（包含 `sessions` 元数据、`messages` 完整行与 `model_usage` 分模型用量表），永远保持无损。
    - 派生物（`.abstract.md`、`.overview.md`、`meta.json`、`<sid>.md`、`catalog/index.json`、`catalog/YYYY-MM.json`、`README.md`）均由 `python tools/rebuild_catalog.py` 全量无损重建（同时覆盖 `YYYY/MM/*/*.jsonl` 与根目录旧 `local-*/*.jsonl`）。
-   - 新归档的 `local-*` 会话优先归入 `YYYY/MM/<sid>`，已存在于根目录的历史 `local-*` 保持原位不破坏既有链接。
+   - 全部 `local-*` 会话（含历史存量）均按 `started_at` 统一归入 `YYYY/MM/<sid>`；`rebuild_catalog.py` 同步回填 `manifest.jsonl`，`rebuild_readme()` 并做 `catalog`/`meta.json`/`.jsonl` 与 `path` 多重兜底，避免回退至 `## 未识别`。
 2. **Magpie 同款消息清洗与 Turn 结构 (`upload_session.py`)**：
    - **行清洗 (`clean_hermes_messages`)**：过滤 `active=0` 与 `display_kind='hidden'`，丢弃无文本无工具调用的纯元信息 assistant 空行，并对同 `role` 相邻且语义完全一致（`content`、`reasoning`、`tool_calls`）的重试重复行去重。
    - **结构切分 (`hermes_parts` / `parts_to_turns`)**：识别 `\x00json:` 编码结构块（`thinking` / `text` / `tool_use` / `tool_result` / `image`），自动按 compaction handoff 分界切分上下文摘要与真实用户提问；将每轮聚合为 `你提问 head → ▸ N 个步骤折叠 → 助手最终答复`。
