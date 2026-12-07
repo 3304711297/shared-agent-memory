@@ -109,6 +109,7 @@ metadata:
 ## 模型网关与 Antigravity 桥接（2026-12-02 现行主力：magpie Antigravity 插件）
 - **现行主力反代方式**：自 2026-12-02 起切换为 **magpie Antigravity 插件**（`D:\magpie`）直接托管运行。插件自动安装并维护 `agy.exe` 于 `%LOCALAPPDATA%\magpie-agy-cli\agy.exe`（未加入系统 PATH），通过本地 `magpie-agy-bridge` 桥接至 Hermes（不固定具体模型名，实时模型以当前会话与 `$HERMES_HOME/config.yaml` 的 `model:` 配置为准；本地多模态视频若 `magpie-agy-bridge` 拒绝 `video_url` block，则使用 `ffmpeg` 抽帧接触表 + `vision_analyze`）。
   - **magpie 实发档位与链路排障**：查每条请求实际发送的 `effort` 跑 `D:\magpie\magpie.exe usage --csv --last <dur>`；查上游 `agy-bridge` 实际路由到的模型档位看 `%LOCALAPPDATA%\magpie\logs\app.log`（`agy_bridge_tool_state` 事件的 `model` 字段）；桥接可用档位缓存位于 `%USERPROFILE%\.local\state\magpie-agy-bridge\models.json`。
+  - **自动路由组已禁用（2026-12-07 拍板）**：用户不使用自动路由，已通过 `D:\magpie\magpie.com group auto off` 在 `%USERPROFILE%\.config\magpie\providers.json` 持久化 `noAutoGroups: true`（控制台命令走 `magpie.com`）；详见 [[magpie-auto-group-hermes-model-picker]]。
 - **历史网关归档/备用（EasyCLIProxyAPI，2026-09-04 迭代）**：早期曾使用官方 **EasyCLIProxyAPI**（核心版本 `v7.2.151`，安装于 `D:\EasyCLIProxyAPI-v0.2.71-Windows-amd64`，监听 `http://127.0.0.1:18080`）及配额监控微服务 `Hermes_Quota_Service`（`127.0.0.1:18088/quota`）；以下为历史架构与排障记录保留参考：
 - **运行方式**：本地模型网关监听 `http://127.0.0.1:18080`，官方核心内嵌正版 OAuth 凭据，直接原生支持 `gemini-3.8-flash`（及 `-high` 思维链）、`gemini-3.7-flash`、`gemini-3.6-flash`、`gemini-3.1-pro-low`、`gemini-3.1-flash-image`（生图）、`gemini-web-search` 等全系模型。
 - **协议双通**：
