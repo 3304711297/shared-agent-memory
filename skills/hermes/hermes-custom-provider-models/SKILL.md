@@ -30,6 +30,12 @@ Hermes 消费 custom provider 模型清单有两条独立路径，必须都覆�
 3. provider_models_cache.json 是否有 custom:...#... 条目且 models 数组含该模型。
 4. 仍不显示则让用户在桌面端执行一次「刷新模型」或重启桌面端。
 
+## 桌面端同名碰撞与网关探测覆盖（2026-12-07 实证）
+
+- **斜杠前缀被剥离导致“同名不同 ID”**：桌面端 `modelBaseId()` 会截取最后一个 `/` 之后的部分，因此同尾模型（如 `auto/gemini-4-hydrogen` 与 `agy-cli/gemini-4-hydrogen`）在下拉菜单会渲染成完全相同的名称，仅靠 `hermes.desktop.model-presets` 的思考徽章（如 `XHIGH`）或核查 `/v1/models` 原 ID 区分。
+- **非空 `api_key` 下 `/v1/models` 覆盖局部 `models:`**：`hermes_cli/model_switch_providers.py::discover_endpoint()` 在 `api_key` 非空且 `discover_models` 未显式设 `false` 时，用 `/v1/models` 探测或 `custom:<url>#<fp>` 缓存替换 `providers.<name>.models` 的子集声明；当两个协议分组（如 OpenAI 与 Anthropic）指向同一本地网关时，两组都会显示 `/v1/models` 的全量列表。
+- **定点刷新单个 custom 端点缓存**：不愿清全库时，可直接调用 `hermes_cli.models.cached_fetch_api_models(api_key, base_url, api_mode=..., headers=..., force_refresh=True)` 仅刷新目标 `custom:<url>#<fp>` 条目。
+
 ## workbuddy2api 侧实现（126575d）
 
 - 写入时用 local_client（显式 no_proxy，防 ALL_PROXY 劫持回环）GET http://127.0.0.1:{port}/v1/models，失败回退静态表保证离线可用。
