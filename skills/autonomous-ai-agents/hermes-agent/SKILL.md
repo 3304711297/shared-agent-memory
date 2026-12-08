@@ -97,6 +97,7 @@ Profiles use `~/.hermes/profiles/<name>/` with the same layout. When a profile i
 - **Single desktop checkout (since 2026-11-04)**: the Desktop app is built INSIDE the install root — `%LOCALAPPDATA%\hermes\hermes-agent\apps\desktop\release\win-unpacked\Hermes.exe`. `hermes desktop` builds it on demand (content-stamp skip) and `hermes update` rebuilds and verifies it after a pull. The separate `%USERPROFILE%\hermes-agent-src` clone was deleted by the user as unused — do not recreate it and never add a rebuild step against it.
 - **`~/.local/state/hermes/gateway-locks` is active**: Cross-profile gateway locks (`host-desktop-serve.json`) and `~/.local/bin/python3.12.exe` shim are live; never delete `~/.local`.
 - **The `terminal` session keeps a live cwd — deleting that directory poisons every later call.** After `rm -rf` on a scratch dir you had `cd`'d into, subsequent commands (including inside `execute_code`) fail with `cd: /…: No such file or directory` before the real command runs. Pass an explicit `workdir=` on the next call (and prefer `workdir=` over `cd` in general), especially right after cleanup.
+- **内置技能（bundled skills）卸载与防止重新播种机制（2026-11-10 实测）：** 内置技能无法通过 `hermes skills uninstall` 卸载（该命令仅支持 hub-installed 技能，对 builtin 报错）。彻底移除内置技能并防止 `hermes update` 重新自动播种的有效途径：① 将技能 frontmatter 名称加入 `%LOCALAPPDATA%\hermes\skills\.curator_suppressed`；② 物理删除对应的技能目录（必要时归档到 scratch）；③ 如需恢复，使用 `hermes skills repair-official <name> --restore`。
 
 ## Routing Table — load the reference for the task
 
@@ -301,6 +302,8 @@ Writing `read_file(p)["content"]` and proceeding assumes stage 1. Stage 2 raises
 **`patch` 参数里的双引号不要写成字面 `\"`（2026-11-07 实测）。** 在 multi_tool / execute_code 里把 `old_string` / `new_string` 序列化成含字面反斜杠+引号的形式时，工具会报 `Escape-drift detected: old_string and new_string contain the literal sequence '\\\"'` 并拒绝匹配；正确做法是把普通 `"` 交给工具（JSON 层自己转义即可），不要手动加一层反斜杠。批量生成参数时先对读回文本做 `replace('\\"', '"')` 再传给 `patch`。
 
 **`read_file` 回显里数字串可能被屏蔽成 `****`（2026-11-07 实测）。** 例：源码中的 `1048576` 在工具输出里显示为 `1****76`；照抄进 `patch` 会写出非法正则或错常量。改代码前用 `search_files` 内容模式或重新 `read_file` 精确行核对字面量，别把脱敏回显当原文；写完立即跑语法检查/测试。`patch` 返回 `Non-exact match (strategy: block_anchor)` 时必须逐行 review diff——近似匹配可能挪动边界、复制或吞掉相邻行，这类静默错位要靠绿灯测试兜住。
+
+**`agy-cli`（`magpie-agy-bridge`）运行时下 `read_file` 分段截断与并行读取规则（2026-12-08 实测）。** Hermes 原生 `read_file` 上限为 **2000 行 / 100,000 字符**（`file_operations_common.py` / `file_tools.py`），且在 `results.py` 中 `PINNED_THRESHOLDS["read_file"] = inf` 豁免 `tool_output.max_bytes`；但经 `agy-cli` 桥接后：① 客户端内置系统提示 `<efficient_code_reading>` 要求先搜后读、单块 ≤150 行、>200 行不整读；② Antigravity CLI 的 MCP 包装层会在 **~9,824 字节**处将 `mcp_ide-tools_read_file` / `search_files` / `skill_view` 返回值做中段截断（仅留头尾，全文落盘到 `.system_generated/steps/*/output.txt`）。实操规则：单次 `limit` 控制在 **150–250 行（≤9KB）** 以免中段被掐；需要通读完整中等文件时，在**同一轮并行发起多段不同 `offset` 的 `read_file`**（`read_file` 属 `_PARALLEL_SAFE_TOOLS`），禁止一轮轮串行翻页白烧延迟与重复上下文 token。
 
 **插件改写工具参数：`{"action":"modify","args":{...}}` 与「原地改 args」都生效，但机理不同（2026-09-18 查源码实证）。**
 

@@ -35,3 +35,5 @@ workbuddy2api NSIS 安装包自 457bb70（2026-11-20）起内置内核与 CPytho
 本机直连 raw.githubusercontent.com 会 DNS 失败：curl 需 `-x http://127.0.0.1:3067`；脚本内部调 curl（如 node 项目）需加 `HTTPS_PROXY=http://127.0.0.1:3067` 前缀；jsdelivr 直连会 connection reset。
 §
 youshouldknow repo (D:\ai coding\GitRepos\youshouldknow, MkDocs, main direct-push, no branch protection): its Bilibili watchdog tracks collection archives that return oldest-first, so paging on page.total is mandatory (a fixed page_size=30 silently skipped 12 videos in a 42-item collection); tracked set includes BVIDs found in any issue. link-check flaps on third-party 403/429/timeouts and skips deploy - throttle per host first, exclude+ledger second, never swap the global UA.
+§
+agy-cli (magpie-agy-bridge) runtime: injects <efficient_code_reading> (<=150 lines) and middle-truncates mcp_ide-tools_read_file outputs above ~9,824 bytes (full JSON spilled to .system_generated/steps/*/output.txt), whereas Hermes native limits are 2000 lines / 100K chars; limit=150-250 avoids truncation and parallel slices in one turn avoid serial round-trip overhead (details: topics/file-workflow-official-benchmark.md).
