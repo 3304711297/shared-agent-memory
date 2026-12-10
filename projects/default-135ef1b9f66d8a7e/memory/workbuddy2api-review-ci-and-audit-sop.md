@@ -1,6 +1,6 @@
 ---
 name: workbuddy2api-review-ci-and-audit-sop
-description: WorkBuddy2API 全量四门禁验证、BrowserSkill (bsk) 免附件 GitHub 驱动 ChatGPT 复审收口 SOP，以及 Windows 1-ULP 浮点抖动 / Half-Open 探针释放 / contextlib.nullcontext / Rust 原子写清理校验坑位沉淀
+description: WorkBuddy2API 全量四门禁验证、BrowserSkill (bsk) 免附件 GitHub 驱动 ChatGPT 复审收口 SOP，以及 Windows 1-ULP 浮点抖动 / 15.6ms 调度抖动冻结单调时钟 / Half-Open 探针释放 / contextlib.nullcontext / Rust 原子写清理校验坑位沉淀
 metadata:
   type: project
 ---
@@ -56,6 +56,9 @@ metadata:
 4. **Rust 原子写临时文件隔离后的单测同步与账号读写锁（`253e9d0`）**
    - `atomic_write_file` 将临时文件名改为 `{file_name}.{pid}.{seq}.tmp` 防并发碰撞后，原有 `!dir.join("accounts.json.tmp").exists()` 断言会假绿（新格式残留 `.tmp` 测不到），须改为扫描目录不存在任何 `.tmp` 后缀文件。
    - `accounts.json` 跨命令并发写通过 `lock_accounts()` 保护，且异步刷新（`accounts_refresh_token`）只可在读凭据与 `await` 后重读合并写回时持短锁，严禁跨越 `.await` 持标准库 `std::sync::Mutex`。
+5. **Windows CI `15.6ms` 调度抖动触发单调时钟序列偶发失败（`98debf8`）**
+   - 与「同 tick `1-ULP` 上溢」不同，即使在同步连调 `pacer._reserve_delay(None)` 的列表推导式里（`tests/test_request_pacer.py::test_global_min_interval`），Windows VM `15.6ms` 时钟粒度的调度切换仍可使相邻两次真实 `time.monotonic()` 前进约 `16ms`，导致 `delay[1] = 0.034` 击穿 `rel_tol=1e-3`（在 `v0.4.0` Windows CI 实测复现）。
+   - 修复口径：用 `monkeypatch.setattr("request_pacer.time.monotonic", lambda: clock[0])` 显式冻结时钟验证「零间隔排队（`0 / interval / 2*interval`）」，再手动推进 `clock[0] += 0.016` 验证「流逝补偿与刻度递进」，彻底消除环境时钟抖动。
 
-**Why:** 本轮修复覆盖了「双端 CI 稳定化、Half-Open 探针生命周期防泄漏、Rust/Python 账号状态原子写锁、以及无附件 ChatGPT Thinking 自动化复审」的完整闭环，上述四类边界漏洞在 Windows 单调时钟或特定错误分支下极易隐匿或复发。
-**How to apply:** 后续对 `workbuddy2api` 做代码改动或审校收口时，先跑全上述四门禁（禁触 `8787` 与打包命令），复用 `try...finally` + `stream_entered` 探针释放模式与 `1ms` 单调时钟容差写法，并按本 SOP 用纯文本 SHA + CI Run 通过 `bsk` 向 ChatGPT 发起终端核对。
+**Why:** 本轮修复覆盖了「双端 CI 稳定化、Half-Open 探针生命周期防泄漏、Rust/Python 账号状态原子写锁、以及无附件 ChatGPT Thinking 自动化复审」的完整闭环，上述五类边界漏洞在 Windows 单调时钟或特定错误分支下极易隐匿或复发。
+**How to apply:** 后续对 `workbuddy2api` 做代码改动或审校收口时，先跑全上述四门禁（禁触 `8787` 与打包命令），时间敏感测试优先通过 `monkeypatch` 冻结单调时钟或对实时差值上界加 `1ms` 容差，复用 `try...finally` + `stream_entered` 探针释放模式，并按本 SOP 用纯文本 SHA + CI Run 通过 `bsk` 向 ChatGPT 发起终端核对。
