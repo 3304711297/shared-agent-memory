@@ -44,3 +44,4 @@ metadata:
 
 - JDK：Eclipse Temurin 8 / 16 / 17 / 21 / 25，位于 `D:\JAVA\temurin-*`，全部 4 段 FileVersion，PCL 可识别。
 - ATM11（MC 26.1.2 + NeoForge 26.1.2.126）：298 个 mod 由 HMCL 下载后复制进 PCL 实例。
+- 显卡 OpenGL 兼容：NPI 全局 `Antialiasing - Gamma correction`（`0x107D639D`）设为 `0`（`Off`），用于规避 MC Java 版开启光影时出现的纹理边界紊乱。

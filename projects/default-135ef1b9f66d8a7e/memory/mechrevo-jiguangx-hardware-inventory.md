@@ -60,10 +60,13 @@ metadata:
 - **当前驱动与全局调优基线 (2026-12-12 实测)**：
   - **GeForce 驱动**：**`621.47`**；调优工具为 `D:\nvidiaProfileInspector\nvidiaProfileInspector.exe`（**`v3.0.2.3`** pre-release）
   - **Resizable BAR 实测状态**：`nvidia-smi -q -d MEMORY` 显示 `FB Total = 8188 MiB`、`BAR1 Memory Usage Total = 8192 MiB`（全显存窗口已激活，非 256 MiB）。笔记本平台下 `NVCPLAPI_SETTING_IS_RESIZABLE_BAR` 可能返回 `result:5` 导致控制面板 / NVIDIA App 缺项，需以 `nvidia-smi` 及 `-exportCustomized` 为准
-  - **DRS 全局 `Base Profile` 关键覆写**（`-exportCustomized` 实采，无额外逐游戏独立覆写）：
+  - **DRS 实时自定义覆写基线**（2026-12-12 14:46 `-exportCustomized` 实采，无逐游戏独立覆写）：
+    - **显示器专属档 `0x6321:0x2405`（`HKC2405`）**：`0x106D5CFF` = `1`（不在控制面板 3D 程序列表显示）、`0x1194F158` (`Enable G-SYNC globally`) = `1`（全屏模式）
     - **ReBAR**：`rBAR - Enable v2` (`0x000BFA21` / `784929`) = `2` (`Enabled`)、`rBAR - Enable` (`0x000F00BA` / `983226`) = `1` (`Enabled`)、`rBAR - Size Limit` (`0x000F00FF` / `983295`) = `1.5GB` (`Qword` `1610612736` / `0x0000000060000000`)；`Options` / `Intel CPU Exclusion` / `Flags (0x000F00BE/BF)` 保持默认
-    - **着色器缓存与 DLSS 覆盖**：`Shader Cache - Cache Size` (`0x00AC8497`) = `0xFFFFFFFF` (`Unlimited`)、`Shader Cache - Enabled (OpenGL)` (`0x208F3F2E`) = `1`；DLSS-SR/RR/FG/NR/NR-SL Override (`0x10E41E01`–`0x10E41E05`) 均设为 `1`
-    - **功耗、计算与显示同步**：`CUDA - Force P2 State` (`0x50166C5E`) = `0` (`Off`)；`Power Management - Mode` (`0x1057EB71`) = `1`；`GSYNC` 全局开关 (`0x1094F1F7` / `0x1194F158` = `1`)；`NVIDIA Ansel` (`0x1075D972`) = `0`
+    - **G-SYNC 与低延迟**：`GSYNC` (`0x1094F1F7` = `1`、`0x1194F158` = `1`、`0x10A879CF` = `0` Allow)；`Preferred refresh rate` (`0x0064B541`) = `1` (`Highest available`)；低延迟模式 `On`（`0x0005F543` = `1` + `0x10835000` = `0` + `0x007BA09E` = `1`）；`Vertical Sync` (`0x00A879CF`) 保持默认未覆写
+    - **电源、计算与功能偏好**：`Power Management - Mode` (`0x1057EB71`) = `1`（`Prefer maximum performance`，**用户刻意要求空载不降频**，实测 `Idle : Active` 时仍锁定 `P0 / 2175 MHz / 8001 MHz / 16.22 W`）；`CUDA - Force P2 State` (`0x50166C5E`) = `0`（**用户刻意关闭以防 CUDA/NVENC 降显存频**）；`Enable Ansel` (`0x1075D972`) = `0`
+    - **纹理、抗锯齿与 OpenGL / Vulkan**：`Texture filtering - Quality` (`0x00CE2691`) = `0` (`Quality`)、`Trilinear optimization` (`0x002ECAF2`) = `0` (`On`，`Quality` 档默认)、`Anisotropic sample optimization` (`0x00E73211`) = `0` (`Off`)；`Antialiasing - Gamma correction` (`0x107D639D`) = `0`（`Off`，**规避《我的世界》Java 版 OpenGL 光影纹理边界紊乱**）；`Vulkan/OpenGL present method` (`0x20D690F8`) = `2` (`Auto`)；`Preferred OpenGL GPU` (`0x20D0F3E6`) = `"id,2.0:282010DE,00000100,GF - (400,6,161,8188) @ (0)"`（因长期 BIOS `dGPU Only` 独显直连）
+    - **着色器缓存与 DLSS 覆写**：`Shader Cache - Cache Size` (`0x00AC8497`) = `0xFFFFFFFF`（`Unlimited`，**用户每次使用 DDU 重装驱动并清理着色器缓存**，150 GB `C:` 盘实测 `%LOCALAPPDATA%\NVIDIA\DXCache` `1.64 MB`、`%LOCALAPPDATA%Low\NVIDIA\DXCache` `3.00 MB`）、`Shader Cache - Enabled (OpenGL)` (`0x208F3F2E`) = `1`；全局 `DLSS` 覆写（`0x10E41E01`–`0x10E41E05`）**均已关闭/恢复未设置**，以便后续用 DLSS Swapper 等工具直接替换游戏目录 DLL 而不被 NGX OTA（`%ProgramData%\NVIDIA\NGX\models\nvngx_config.txt`）覆盖；本机未安装 NVIDIA App
 
 ---
 
