@@ -97,7 +97,10 @@ def _auth_dir() -> Path:
 
 
 def _cache_file() -> Path:
-    return _hermes_home() / "desktop-plugins" / "token-stats" / "direct-quota.json"
+    # Keep runtime cache outside desktop-plugins/token-stats/: Electron's reconcile
+    # pass compares the full published file tree against plugins/token-stats/desktop/
+    # and wipes/re-copies the directory whenever an extra file appears.
+    return _hermes_home() / "cache" / "token-stats" / "direct-quota.json"
 
 
 def _find_usage_db() -> Optional[Path]:

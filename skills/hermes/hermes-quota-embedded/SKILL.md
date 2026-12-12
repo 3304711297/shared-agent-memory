@@ -44,7 +44,7 @@ description: "查配额/额度监控时必用。token-stats内置化架构与排
 - 插件发现：扫 `<plugins root>/*/dashboard/manifest.json`，`api` 字段必须是 dashboard 目录内相对路径；`tab.hidden: true` 可只挂 API 不出标签页。
 - 前端 runtime 插件只许 import `@hermes/plugin-sdk` 和 react（lint 栅栏）；`ctx.rest` 需在 `register(ctx)` 时捕获 context。
 - 改 `config.yaml` 用 python yaml 读写（patch/write_file 工具拒写该文件）；改后必须抽查关键字段完整性。
-- 30s 内存缓存 + 磁盘缓存 `desktop-plugins/token-stats/direct-quota.json`；`?force=1` 穿透。
+- 30s 内存缓存 + 磁盘缓存 `cache/token-stats/direct-quota.json`（**严禁**放进 `desktop-plugins/token-stats/`：新版 `desktop-half-tree.ts::copyHolds` 与 `desktop_plugin_halves.py` 会按完整文件树比对 `plugins/<name>/desktop/` 与 `desktop-plugins/<name>/`，仅豁免 `.hermes-package.json`；一旦目录内多出运行时缓存文件，Electron 每 5 秒的 reconcile 就会判定副本失效并整目录清空重拷，导致缓存消失与插件反复重载死循环）；`?force=1` 穿透。
 - **EasyCLIProxyAPI 路径与凭据目录变迁适配（2026-09-28 修复）**：新版 EasyCLIProxyAPI（如 v0.3.8+）将凭据与运行日志收敛在 `oauth/` 目录（旧版为 `auth/`），且目录常携带版本后缀（如 `D:\EasyCLIProxyAPI-v0.3.8-Windows-amd64`）。插件后端现已实现根目录动态感知（扫描 `D:\`、`C:\` 根目录 `*EasyCLIProxyAPI*`，并优先提取含有有效 `antigravity-*.json` 的 `oauth`/`auth` 目录），并向后兼容环境变量 `HERMES_QUOTA_AUTH_DIR` 与传统固定路径。
 - **Windows 下 fs.watch 文件/目录死循环事件风暴（2026-09-22 踩坑排障实证）**：
   Hermes Desktop 的 `watchPreviewFile` 与 `watchDirectory`（Electron 主进程）在 Windows 上调用 Node.js 原生 `fs.watch(dir)` 时，若监控目录或其子文件发生高频文件系统变动（或与子项发生句柄竞争），会导致主线程每 2 秒接收到超 36 万次文件系统变动事件（`eventType: rename`），引发内核态 I/O 等待自旋，使得单个 CPU 核心（通常是 Core #2）被固定打满 100%（其中 75%+ 处于 Kernel/Privileged 模式，用户态仅占 ~18%）。遇到桌面端单核 100% 满载且 JS 无长任务卡顿特征时，应直接通过 V8 Inspector 检查 `process._getActiveHandles()` 中的 `FSWatcher` 句柄，关闭高频或失效的 watcher 即可瞬间自愈。
