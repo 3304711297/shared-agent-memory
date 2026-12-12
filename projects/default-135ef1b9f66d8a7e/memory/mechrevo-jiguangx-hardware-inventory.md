@@ -118,6 +118,7 @@ metadata:
   - **制造商代号**：HKC（惠科）
   - **显示器型号**：`G24H3SClassic`（HKC 神盾 / 经典系列超快 IPS 电竞屏）
   - **制造时间**：2025 年第 1 周
+  - **连接与同步态（2026-12-12 实测）**：外接 **DP** 接口（`VideoOutputTechnology=10`），OSD 开启 FreeSync Premium，NVIDIA 控制面板开启 G-SYNC Compatible（全屏模式，非官方验证机型已勾选启用）；HDR 关闭，驱动 `32.0.16.2147`
   - **当前分辨率与刷新率**：**1920 × 1080 @ 240 Hz 超高刷新率**（RGB 8-bit 全范围）
 
 ---
