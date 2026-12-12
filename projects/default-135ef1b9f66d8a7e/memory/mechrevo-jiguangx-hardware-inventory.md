@@ -57,6 +57,13 @@ metadata:
 - **VBIOS 版本**：`95.06.15.40.63`
 - **显示直连拓扑**：硬件 MUX 开关 + NVIDIA Advanced Optimus（DDS 动态直连切换驱动支持，当前 BIOS 设置为 **`dGPU Only` 纯独显直连**）
 - **音频控制器**：NVIDIA AD106 High Definition Audio Controller（硬件 ID `PCI\VEN_10DE&DEV_22BD`）
+- **当前驱动与全局调优基线 (2026-12-12 实测)**：
+  - **GeForce 驱动**：**`621.47`**；调优工具为 `D:\nvidiaProfileInspector\nvidiaProfileInspector.exe`（**`v3.0.2.3`** pre-release）
+  - **Resizable BAR 实测状态**：`nvidia-smi -q -d MEMORY` 显示 `FB Total = 8188 MiB`、`BAR1 Memory Usage Total = 8192 MiB`（全显存窗口已激活，非 256 MiB）。笔记本平台下 `NVCPLAPI_SETTING_IS_RESIZABLE_BAR` 可能返回 `result:5` 导致控制面板 / NVIDIA App 缺项，需以 `nvidia-smi` 及 `-exportCustomized` 为准
+  - **DRS 全局 `Base Profile` 关键覆写**（`-exportCustomized` 实采，无额外逐游戏独立覆写）：
+    - **ReBAR**：`rBAR - Enable v2` (`0x000BFA21` / `784929`) = `2` (`Enabled`)、`rBAR - Enable` (`0x000F00BA` / `983226`) = `1` (`Enabled`)、`rBAR - Size Limit` (`0x000F00FF` / `983295`) = `1.5GB` (`Qword` `1610612736` / `0x0000000060000000`)；`Options` / `Intel CPU Exclusion` / `Flags (0x000F00BE/BF)` 保持默认
+    - **着色器缓存与 DLSS 覆盖**：`Shader Cache - Cache Size` (`0x00AC8497`) = `0xFFFFFFFF` (`Unlimited`)、`Shader Cache - Enabled (OpenGL)` (`0x208F3F2E`) = `1`；DLSS-SR/RR/FG/NR/NR-SL Override (`0x10E41E01`–`0x10E41E05`) 均设为 `1`
+    - **功耗、计算与显示同步**：`CUDA - Force P2 State` (`0x50166C5E`) = `0` (`Off`)；`Power Management - Mode` (`0x1057EB71`) = `1`；`GSYNC` 全局开关 (`0x1094F1F7` / `0x1194F158` = `1`)；`NVIDIA Ansel` (`0x1075D972`) = `0`
 
 ---
 

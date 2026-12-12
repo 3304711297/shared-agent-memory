@@ -18,7 +18,7 @@ metadata:
 ## 硬件规格与 BIOS / 固件环境（2026-09-23 全硬件 WMI/PCIe/EDID 探活与 backup.fd 提取）
 - **整机型号**：机械革命 极光X（MECHREVO JiguangX Series GM6AQ7C，同方模具 GM6AQ7C，版本 Standard，ODM 制造代号 `weiyang 327670412`）
 - **处理器 (CPU)**：第 12 代 Intel Core i7-12800HX（Alder Lake-HX B0，CPUID 90672，物理 16 核 24 线程：8P + 8E，10MB L2 + 25.6MB L3；当前 BIOS/系统调优设置为 **8 核 8 线程** 纯大核调优模式）
-- **显卡 (GPU)**：NVIDIA GeForce RTX 4070 Laptop GPU（AD106 核心，8GB GDDR6 显存，速率 8001MHz，**140W 满血 TGP 功耗**，Boost 3105MHz，PCIe 4.0 x8，VBIOS 95.06.15.40.63，当前 BIOS 为 **dGPU Only 纯独显直连**）
+- **显卡 (GPU)**：NVIDIA GeForce RTX 4070 Laptop GPU（AD106 核心，8GB GDDR6 显存，速率 8001MHz，**140W 满血 TGP 功耗**，Boost 3105MHz，PCIe 4.0 x8，VBIOS 95.06.15.40.63，当前 BIOS 为 **dGPU Only 纯独显直连**；驱动 **`621.47`**，实测 `BAR1 8192 MiB` 全窗口激活，NPI `v3.0.2.3` (`D:\nvidiaProfileInspector`) 全局设 `rBAR - Enable v2 = Enabled`、`Size Limit = 1.5GB`、`Shader Cache = Unlimited`）
 - **内存 (RAM) 与时序调优**：**24GB DDR5**（非二进制 2x 12GB SK Hynix 海力士颗粒，雷神/机械革命 OEM `JJ02HM002`，Richtek PMIC）；固件内设为 **Custom Profile 自定义超频档**（Ref Clock 100MHz × 64x = **DDR5-6400 MT/s**，Gear 2 模式 UCLK 1600MHz / MCLK 3200MHz），核心主时序 **CL40-40-40-77 2T @ 1.20V**（tCWL 38、tFAW 32、tREFI 22400、tRFC 824、tRFC2 576、tRFCpb 432、tWR 78、tRTP 18）
 - **固态存储 (Storage)**：**KINGSTON OM8PGP41024N-A0** 1TB NVMe M.2 2280 SSD（PCIe 4.0 x4 通道，健康状态良好，C盘系统卷 150GB + D盘数据卷 802GB）
 - **显示设备 (Monitors)**：
