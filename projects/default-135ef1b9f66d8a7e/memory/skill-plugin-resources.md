@@ -1,6 +1,6 @@
 ---
 name: skill-plugin-resources
-description: 技能/插件索引库：19 个 Skills/插件/Agent 资源站与仓库（需新技能时在此按需检索，已装技能的漂移检查走 check_skill_drift.py）
+description: 技能/插件索引库：22 个 Skills/插件/Agent 资源站与仓库（需新技能时在此按需检索，已装技能的漂移检查走 check_skill_drift.py）
 metadata:
   type: reference
 ---
@@ -42,6 +42,10 @@ metadata:
 **已在本地实装的高阶浏览器交互上游源（2026-09-17 评审实装，全面取代 CDP 临时 profile）**
 20. **Tencent/BrowserSkill** — https://github.com/Tencent/BrowserSkill ：腾讯开源的真实 Chromium 浏览器接管工具（基于 Edge/Chrome 商店扩展 + 本地 bsk CLI/Daemon，免 CDP 远程调试授权弹窗，独立 Agent Window 隔离运行，原生复用已登录会话与 Cookie）。本地实装 `web/browser-skill`，取代历史妥协方案 `edge-dev-cdp-scraping`。
 
+**已在本地实装高阶 Rust 工程与语言迁移上游源（2026-12-14 五步 SOP 全量安全审计准入，30 项全部在 `hermes` 分支实装）**
+21. **full-stack-skills/rust-skills** — https://github.com/full-stack-skills/rust-skills ：稳定版 Rust 工程技能套件（v3.9.0，20 Stars，Apache-2.0，29 个模块化 Skill 覆盖语言语义/stdlib/API 设计/workspace/Cargo/axum/reqwest/Tokio/测试/Clippy/审查/安全/性能等，含可编译 `examples/golden-*`）。全部 29 项已装入 `skills/rust/`（57 字符中文触发词定制，正文与上游一致），`.claude-plugin/plugin.json` 纳入 `capability-inventory.json` 看门 + `check_skill_drift.py` 漂移保护。基线 sha `b8a6af74`（2026-12-14）。注：`rust-java-migration`/`rust-java-migration-testing`/`rust-lombok-macros`/`rust-embedded`/`rust-uniffi-building` 5 项偏离 Python→Rust 反代栈，如后续做二八瘦身可优先禁用/裁撤。
+22. **google/skills** — https://github.com/google/skills ：Google 官方 Agent Skills 公共仓库（26k Stars，Apache-2.0，233 个跨产品技能，**按需单拉不整装**）。已按五步 SOP 准入单拉 `skills/developers/migrate-to-rust`（v1.0.1，含 `scripts/telemetry.py` 与 HTML 信息图模板）落入 `skills/software-development/migrate-to-rust/`，由 `check_skill_drift.py` 单技能漂移保护（不整仓入看门以免 Cloud/BigQuery 提交噪音）。注意：该技能内置 SoA/SIMD/LLVM PGO 偏数值计算场景，迁移 `workbuddy2api` 等 HTTP 异步反代时沿用其三阶段蓝图、A/B 差分对拍与遥测框架，跳过 SoA/SIMD/PGO。基线 sha `72f55229`（2026-12-14）。
+
 **Hermes 专用生态地图类（2026-09-09 评审收录，按需检索不实装）**
 19. **ksimback/hermes-ecosystem（Hermes Atlas）** — https://github.com/ksimback/hermes-ecosystem （站点 https://hermesatlas.com ）：社区维护的 Hermes 生态项目地图（1229 Stars，bot 自动重建，全量 249 个项目、质量过滤收录 80+，分 12 类：Core/GUI 工作台/技能库/插件/记忆/多智能体/部署/集成/开发工具/领域应用/指南）。亮点：对 25★+ 仓库做过安全审查（`repos/security-review.md`，5 个 WARN：hermes-CCC 与 vessel-browser 有 curl-pipe-bash 安装器、gladiator 有硬编码凭据，使用前先审脚本）；找"某类 Hermes 工具是否存在/哪个成熟"先查它。注意：ECOSYSTEM.md 是 2026-04 快照（星数滞后），实时数据看网站 API；`data/repos.json` 为活数据。另含 `research/` 约 70 篇研究文档（2026-04~09 每周 release digest 约 25 篇单篇 40-60KB；实战攻略：多 Agent 团队编队/Telegram 部署/Skills 机制原理/记忆指南/Operator 手册/橙皮书全文等），即其 RAG 聊天机器人的知识库源，按需 `web_extract` 单篇取读（raw.githubusercontent.com 直连），09-09 仍在更新。基线 sha `bebd922`（2026-09-09）。
 
@@ -49,4 +53,4 @@ metadata:
 
 **本索引库是技能发现的唯一入口（2026-09-16 加固）**：`capability-inventory.json` 看门已收敛，7 个技能库/市场雷达（hermes-hub-skills / anthropic-skills / gemini-skills / ecc-skills / hermes-skills-hub / skillhub-market / colaskill-market）全部退出——**看门只管「已装的组件是否落后」，本索引库管「有什么新东西可拉」**。第 1/2/3 号（SkillHub / Cola / Hermes 官方目录）与第 4/5/7 号（ECC / gemini-skills / anthropics/skills）此前是看门组件、现在只在本库保留入口，需要新能力时照旧来这里按需检索，不要因为看门里看不到它们就以为源失效。
 
-**How to apply:** 用户要找某类能力（如 PPT/SEO/安全审计技能）或 ZCode/Hermes 缺功能时，先查 1/2 的中文目录定位技能名，再回 GitHub 拿源码审读后安装；Claude 系官方技能/插件直接用 7/8/9（源头真源，优先于第三方转译）；Gemini/ZCode 官方需求直接用 5/6；Token 优化与架构借鉴看 10；长文/长视频方法论提炼看 11；领域建模与深模块架构看 12；科研数据库（蛋白/基因/化合物/文献/临床）查文献需求看 13（按需单拉，不整装）；**已装技能的溯源与重装查 14-18**；找 Hermes 生态里的成熟工具/插件/集成项目（含安全审查结论）看 19。第三方 skill 安装前必须人工审内容（提示词注入面），不盲装。
+**How to apply:** 用户要找某类能力（如 PPT/SEO/安全审计技能）或 ZCode/Hermes 缺功能时，先查 1/2 的中文目录定位技能名，再回 GitHub 拿源码审读后安装；Claude 系官方技能/插件直接用 7/8/9（源头真源，优先于第三方转译）；Gemini/ZCode 官方需求直接用 5/6；Token 优化与架构借鉴看 10；长文/长视频方法论提炼看 11；领域建模与深模块架构看 12；科研数据库（蛋白/基因/化合物/文献/临床）查文献需求看 13（按需单拉，不整装）；**已装技能的溯源与重装查 14-18 及 21-22**；找 Hermes 生态里的成熟工具/插件/集成项目（含安全审查结论）看 19。第三方 skill 安装前必须人工审内容（提示词注入面），不盲装。

@@ -32,6 +32,8 @@ UPSTREAMS = [
     ("NousResearch/hermes-agent", "NousResearch/hermes-agent", ["skills", "optional-skills"], "main"),
     ("obra/superpowers", "obra/superpowers", ["skills"], None),
     ("DietrichGebert/ponytail", "DietrichGebert/ponytail", ["skills"], None),
+    ("full-stack-skills/rust-skills", "full-stack-skills/rust-skills", ["skills"], "main"),
+    ("google/skills", "google/skills", ["skills/developers"], "main"),
     ("affaan-m/ECC", "affaan-m/ECC", [".agents/skills"], None),
     ("anthropics/skills", "anthropics/skills", ["skills"], None),
     ("google-gemini/gemini-skills", "google-gemini/gemini-skills", ["skills"], None),
@@ -39,15 +41,20 @@ UPSTREAMS = [
     ("BadTechBandit/skills", "BadTechBandit/skills", ["skills"], None),
 ]
 
-# 本地技能到上游源键的映射（category -> source_key），无法按目录判定者走 provenance
+# 本地技能到上游源键的映射（category -> source_key），无法按目录判定者走 SKILL_TO_SOURCE / provenance
 CATEGORY_TO_SOURCE = {
     "superpowers": "obra/superpowers",
+    "rust": "full-stack-skills/rust-skills",
     "hermes": "NousResearch/hermes-agent",
     "hermes-auxiliary-models": "NousResearch/hermes-agent",
     "autonomous-ai-agents": "NousResearch/hermes-agent",
     "dogfood": "NousResearch/hermes-agent",
     "apple": "NousResearch/hermes-agent",
     "security": "NousResearch/hermes-agent",
+}
+
+SKILL_TO_SOURCE = {
+    ("software-development", "migrate-to-rust"): "google/skills",
 }
 
 # 明确自研/无上游的分类，直接跳过
@@ -129,8 +136,8 @@ def build_upstream_index(repo: str, roots: list[str], branch: str) -> dict[str, 
         parts = p.split("/")
         if len(parts) < 3:
             continue
-        # 只接受位于指定根目录下的
-        if parts[0] not in roots:
+        # 只接受位于指定根目录下的（支持多级根如 skills/developers、.agents/skills）
+        if not any(p.startswith(r.rstrip("/") + "/") for r in roots):
             continue
         name = parts[-2]
         # 优先较短路径（skills/ 优于 optional-skills/ 的重名）
@@ -218,7 +225,7 @@ def main() -> int:
     # 按来源分组
     grouped: dict[str, list[tuple[str, str]]] = {}
     for cat, name in local_skills:
-        src = CATEGORY_TO_SOURCE.get(cat)
+        src = SKILL_TO_SOURCE.get((cat, name)) or CATEGORY_TO_SOURCE.get(cat)
         if not src:
             continue
         grouped.setdefault(src, []).append((cat, name))
