@@ -34,6 +34,7 @@ node_modules/
 auth.json
 auth/*.json
 *.lock
+!skills/**/Cargo.lock
 *.db*
 *.log
 audio_cache/
