@@ -5,17 +5,18 @@ metadata:
   type: project
 ---
 
-# WorkBuddy2API 工程验证、CI 稳定化与免附件双模型复审 SOP（2026-12-08）
+# WorkBuddy2API 工程验证、CI 稳定化与免附件双模型复审 SOP（2026-12-08；2026-12-15 Rust 边车切换更新）
 
 ## 一、WorkBuddy2API 本地全量验证与工作树规范
 
 ### 1. 必跑门禁清单（代码改动后全跑）
-在 git-bash 环境下，必须使用虚拟环境 Python（默认 `python -m pytest` 缺 `pytest`），切入 `src-tauri` 用 `cd src-tauri && cargo ...`：
-1. `.venv/Scripts/python.exe -m pytest tests/ -q`
-2. `.venv/Scripts/python.exe tests/run_isolated_tests.py`（禁网/无 DNS/临时隔离目录门禁）
-3. `.venv/Scripts/python.exe scripts/check_premarked_sync.py`（锁定 `GPT_FALLBACK_MAP` 与 `GPT_PREMARKED` 键集一致）
-4. `npm run check && npm run build && npm test`（`svelte-check`、`vite build`、`node --test tests/*.test.js`、`vitest run`）
-5. `cd src-tauri && cargo check --locked && cargo test --locked --quiet`
+自 `0c0c4f3` 起 Python 运行时与 Linux CI 已彻底退役，内核由 Safe Rust 边车 `crates/wb2a-*`（`workbuddy2api-core.exe`）+ `turing_helper.cjs` 承担；切勿再找 `.venv` / `pytest` / `.py` 脚本。改动后在仓库根运行：
+1. `cargo clippy --workspace --all-targets --locked -- -D warnings`（Rust 全工作区零警告门禁）
+2. `cargo test --workspace --locked`（覆盖 `types/atrest/protocol/kernel/sidecar/src-tauri` 与 CLI/HTTP 黑盒集成测试）
+3. `node scripts/build-sidecar.mjs --dev`（预置 `workbuddy2api-core-<triple>` 供 Tauri `externalBin` 使用）
+4. `node scripts/check-premarked-sync.mjs`（锁定 `GPT_FALLBACK_MAP` 与 `GPT_PREMARKED` 键集一致）
+5. `npm run build && npm run check`（`vite build` + `svelte-check`）
+6. `npm test`（`node --test tests/*.test.js && vitest run`）
 
 ### 2. 操作禁忌
 - **绝不执行桌面打包**：禁止 `npm run tauri build` / `cargo tauri build`（由仓库主按需手动构建）。
@@ -61,4 +62,16 @@ metadata:
    - 修复口径：用 `monkeypatch.setattr("request_pacer.time.monotonic", lambda: clock[0])` 显式冻结时钟验证「零间隔排队（`0 / interval / 2*interval`）」，再手动推进 `clock[0] += 0.016` 验证「流逝补偿与刻度递进」，彻底消除环境时钟抖动。
 
 **Why:** 本轮修复覆盖了「双端 CI 稳定化、Half-Open 探针生命周期防泄漏、Rust/Python 账号状态原子写锁、以及无附件 ChatGPT Thinking 自动化复审」的完整闭环，上述五类边界漏洞在 Windows 单调时钟或特定错误分支下极易隐匿或复发。
-**How to apply:** 后续对 `workbuddy2api` 做代码改动或审校收口时，先跑全上述四门禁（禁触 `8787` 与打包命令），时间敏感测试优先通过 `monkeypatch` 冻结单调时钟或对实时差值上界加 `1ms` 容差，复用 `try...finally` + `stream_entered` 探针释放模式，并按本 SOP 用纯文本 SHA + CI Run 通过 `bsk` 向 ChatGPT 发起终端核对。
+**How to apply:** 后续对 `workbuddy2api` 做代码改动或审校收口时，先跑全第一节当前 6 项 Rust/Node/前端门禁（禁触 `8787` 与 `npm run tauri build`）；下文第三节第 1/2/3/5 条所涉 `converter`/`request_pacer` 已随 Rust 边车迁移归档，仅作边界语义参考。
+
+---
+
+## 四、2026-12-15 Safe Rust 边车迁移收口与依赖/缓存避坑
+
+1. **Python 彻底退役与异常 `finish_reason` 拦截（`0c0c4f3`、`20c6242`、`c7561bd`）**：
+   - `converter.py`、`src-tauri/runtime` 与 Linux CI 已彻底移除，代理内核统一为 `crates/wb2a-*`（`#![forbid(unsafe_code)]`）；打包走 `npm run build:sidecar` + `npm run build` + `cargo tauri build`，由 `scripts/verify-build-artifact.mjs` 校验主 exe 与边车载荷。
+   - 借鉴上游 `423c771c` / `564ccfbc`：`wb2a-kernel` 与 `wb2a-protocol` 统一拦截 `error` / `abort` / `aborted` / `network_error` 等异常 `finish_reason` 并最多排空 4 帧捕获尾部 `usage`，同时剥离与提示词正文粘连在同一行的 `x-anthropic-billing-header` 元数据前缀。
+2. **Tauri `glib 0.18.5` Dependabot 告警根治（`b7c1ff7`）**：
+   - `GHSA-wrw7-89jp-8q8g`（`RUSTSEC-2024-0429`）源自 `tauri 2.x` 旧小版本间接依赖的 `gtk 0.18` / `glib 0.18.5`；不要用 `audit.toml` 忽略，将 `tauri` 升至 `2.13.1`（带动 `gtk 0.19` / `glib 0.22.11`）及 `@tauri-apps/cli` 升至 `^2.13.1` 即可无害根治。
+3. **GitHub 网页侧边栏语言占比缓存滞后判定**：
+   - 仓库大幅更换语言后，GitHub 网页 `/_sidebar` 语言条会短时继续返回更早 commit 的缓存快照；核实当前真实语言统计应查 REST `/repos/{owner}/{repo}/languages` 或 GraphQL `languages` 字段，不可仅凭侧边栏缓存误判推送失败。
