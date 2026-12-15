@@ -2,7 +2,7 @@ Model routing: never hardcode a model name. Live model = session header (Model/P
 §
 gh account: 3304711297. Edge Dev + chrome-devtools MCP (connect-only) + deepwiki MCP.
 §
-WorkBuddy2API (repo/workspace at D:\ai coding\GitRepos\workbuddy2api): Local reverse proxy on 127.0.0.1:8787/v1 supporting OpenAI & Anthropic protocols. Tauri v2 shell + converter.py kernel; dynamic scheduler hot-reloads settings.json without restart.
+WorkBuddy2API (repo/workspace at D:\ai coding\GitRepos\workbuddy2api): Local reverse proxy on 127.0.0.1:8787/v1 supporting OpenAI Chat, Anthropic Messages, and OpenAI Responses. Tauri v2 shell + Safe Rust sidecar (crates/wb2a-*, workbuddy2api-core.exe); dynamic scheduler hot-reloads settings.json without restart.
 §
 Hardware: Mechrevo Aurora X (GM6AQ7C) i7-12800HX (8C8T) + 140W RTX 4070 Laptop 8GB VRAM + 24GB DDR5-6400 + 1TB NVMe. 8GB VRAM is scarce — keep background GPU consumers off. Models/runtime junctioned to D:. Local models at D:\HermesModels (MiniCPM5-2B, Qwen3.8-9B-Distill). Full ledger: topics/mechrevo-jiguangx-hardware-inventory.md; firmware: topics/mechrevo-jiguangx-bios-firmware-reference.md.
 §
@@ -30,9 +30,9 @@ Pitfall: never kill the proxy client (Karing/FlClash) while Windows system proxy
 §
 Hongguo desktop app (third-party): playback fails because upstream media API returns HTTP 200/0 bytes AND the V5 fallback cannot download its SDK assets (CDN 302 refused, allow_redirects=False). Copying the two shasum-verified assets into %APPDATA%\cn.guoban.desktop-companion\playback-sdk\74332 makes it play without restart. Details: topics/hongguo-desktop-playback.md; issue #1422.
 §
-workbuddy2api NSIS 安装包自 457bb70（2026-11-20）起内置内核与 CPython 3.12 运行时：src-tauri/runtime（约 94MB，.gitignore），打包前必须跑 scripts/prepare_bundle_runtime.py。v0.3.1 已发布并解包验证（4713 条负载、内置 python 可 import fastapi/uvicorn/httpx）；v0.2.1/v0.2.2/v0.3.0 三个旧安装包均缺内核，已全部下架删资产并在 Release 文本标注。
+workbuddy2api bundles: Python/CPython runtime retired (0c0c4f3); release builds run 'npm run build:sidecar' -> 'npm run build' -> 'npm run tauri build' (externalBin workbuddy2api-core.exe + resource turing_helper.cjs), verified via scripts/verify-build-artifact.mjs. Tauri >=2.13.1 fixes glib 0.18.5 Dependabot alert via gtk 0.19/glib 0.22.
 §
-本机直连 raw.githubusercontent.com 会 DNS 失败：curl 需 `-x http://127.0.0.1:3067`；脚本内部调 curl（如 node 项目）需加 `HTTPS_PROXY=http://127.0.0.1:3067` 前缀；jsdelivr 直连会 connection reset。
+GitHub raw/CDN proxy: direct raw.githubusercontent.com fails DNS and jsdelivr resets connections; pass `curl -x http://127.0.0.1:3067` or `HTTPS_PROXY=http://127.0.0.1:3067` for subprocesses.
 §
 youshouldknow repo (D:\ai coding\GitRepos\youshouldknow, MkDocs, main direct-push, no branch protection): its Bilibili watchdog tracks collection archives that return oldest-first, so paging on page.total is mandatory (a fixed page_size=30 silently skipped 12 videos in a 42-item collection); tracked set includes BVIDs found in any issue. link-check flaps on third-party 403/429/timeouts and skips deploy - throttle per host first, exclude+ledger second, never swap the global UA.
 §
