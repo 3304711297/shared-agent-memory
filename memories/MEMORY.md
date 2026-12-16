@@ -2,7 +2,7 @@ Model routing: never hardcode a model name. Live model = session header (Model/P
 §
 gh account: 3304711297. Edge Dev + chrome-devtools MCP (connect-only) + deepwiki MCP.
 §
-WorkBuddy2API (repo/workspace at D:\ai coding\GitRepos\workbuddy2api): Local reverse proxy on 127.0.0.1:8787/v1 supporting OpenAI Chat, Anthropic Messages, and OpenAI Responses. Tauri v2 shell + Safe Rust sidecar (crates/wb2a-*, workbuddy2api-core.exe); dynamic scheduler hot-reloads settings.json without restart.
+WorkBuddy2API (repo/workspace at D:\ai coding\GitRepos\workbuddy2api, Windows-only): Local reverse proxy on 127.0.0.1:8787/v1 supporting OpenAI Chat, Anthropic Messages, and OpenAI Responses. Tauri v2 shell + Safe Rust sidecar (crates/wb2a-*, workbuddy2api-core.exe); dynamic scheduler hot-reloads settings.json without restart.
 §
 Hardware: Mechrevo Aurora X (GM6AQ7C) i7-12800HX (8C8T) + 140W RTX 4070 Laptop 8GB VRAM + 24GB DDR5-6400 + 1TB NVMe. 8GB VRAM is scarce — keep background GPU consumers off. Models/runtime junctioned to D:. Local models at D:\HermesModels (MiniCPM5-2B, Qwen3.8-9B-Distill). Full ledger: topics/mechrevo-jiguangx-hardware-inventory.md; firmware: topics/mechrevo-jiguangx-bios-firmware-reference.md.
 §
@@ -30,7 +30,7 @@ Pitfall: never kill the proxy client (Karing/FlClash) while Windows system proxy
 §
 Hongguo desktop app (third-party): playback fails because upstream media API returns HTTP 200/0 bytes AND the V5 fallback cannot download its SDK assets (CDN 302 refused, allow_redirects=False). Copying the two shasum-verified assets into %APPDATA%\cn.guoban.desktop-companion\playback-sdk\74332 makes it play without restart. Details: topics/hongguo-desktop-playback.md; issue #1422.
 §
-workbuddy2api bundles: Python/CPython runtime retired (0c0c4f3); release builds run 'npm run build:sidecar' -> 'npm run build' -> 'npm run tauri build' (externalBin workbuddy2api-core.exe + resource turing_helper.cjs), verified via scripts/verify-build-artifact.mjs. Tauri >=2.13.1 fixes glib 0.18.5 Dependabot alert via gtk 0.19/glib 0.22.
+workbuddy2api bundles: Python/CPython runtime retired (0c0c4f3); release builds run 'npm run build:sidecar' -> 'npm run build' -> 'npm run tauri build' (externalBin workbuddy2api-core.exe + resource turing_helper.cjs), verified via scripts/verify-build-artifact.mjs; single-job release.yml reuses green ci.yml on head_sha (pass target_commitish only on workflow_dispatch to avoid 403). Tauri >=2.13.1 fixes glib 0.18.5 Dependabot alert via gtk 0.19/glib 0.22.
 §
 GitHub raw/CDN proxy: direct raw.githubusercontent.com fails DNS and jsdelivr resets connections; pass `curl -x http://127.0.0.1:3067` or `HTTPS_PROXY=http://127.0.0.1:3067` for subprocesses.
 §
