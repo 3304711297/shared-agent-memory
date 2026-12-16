@@ -8,17 +8,25 @@ description: "做Tauri应用时必用。开发构建调试。Use when developing
 ## Verification Before Push (Local-First)
 - Mutation-test every new assertion you write, in the same sitting. A contract test whose assertion is written as a tautology (`a === false` as the first clause of a filter) or that only checks "the result is right" without pinning *which* branch produced it will survive the mutation it exists to catch. Real record this round: a frontend suite and a Rust suite each had 1 of 4–5 mutations slip through — both were assertion-design faults, not implementation faults.
 
-Every CI step in this project's GitHub Actions has a local equivalent. Run them
-locally BEFORE committing — waiting ~4.5 min for CI to catch what local would
+Every CI step in a Tauri workspace's GitHub Actions has a local equivalent. Run them
+locally BEFORE committing — waiting minutes for CI to catch what local would
 have caught in seconds is the failure mode to avoid.
 
 | CI step | Local equivalent |
 |---|---|
-| `npm ci` + `npm run build` | `npm run build` |
-| `pytest -q` | `python -m pytest tests/` (venv: `C:\Users\<user>\.workbuddy\binaries\python\envs\default`) |
-| `npm test` | `npm test` (node:test runner) |
-| `cargo check --locked` | `cargo check --manifest-path src-tauri/Cargo.toml --locked` |
-| `cargo test --locked` | `cargo test --manifest-path src-tauri/Cargo.toml --locked` |
+| `node scripts/check-premarked-sync.mjs` | `node scripts/check-premarked-sync.mjs` (when present) |
+| `npm run check` | `npm run check` (`svelte-check` / TypeScript check) |
+| `npm ci` + `npm run build` | `npm run build` (must precede `npm test` if tests inspect `dist/`) |
+| `npm test` | `npm test` (`node --test` contract suites + `vitest run`) |
+| `node scripts/build-sidecar.mjs --dev` | `node scripts/build-sidecar.mjs --dev` (stage `externalBin` sidecar) |
+| `cargo clippy --workspace --all-targets --locked -- -D warnings` | `cargo clippy --workspace --all-targets --locked -- -D warnings` (or `--manifest-path src-tauri/Cargo.toml` for single-crate apps) |
+| `cargo test --workspace --locked` | `cargo test --workspace --locked` |
+
+### GitHub Actions Windows CI & Rust Caching Pitfalls
+- **`Swatinem/rust-cache@v2` + `.cargo/config.toml` `target-dir` mismatch & poisoned `prefix-key` trap**: `rust-cache` does NOT read `[build] target-dir` from `.cargo/config.toml` and defaults to `./target`. When a root virtual workspace sets `target-dir = "src-tauri/target"`, default `workspaces: .` caches an empty `./target` and cold-compiles every dependency on every run. Always set `workspaces: ". -> src-tauri/target"` (or match the configured `target-dir`). Furthermore, `rust-cache` does NOT hash `workspaces` into its cache key (and already exports `CARGO_INCREMENTAL=0` before computing the key), so fixing `workspaces` alone hits an existing poisoned cache entry (`Cache up-to-date.`) and skips saving `src-tauri/target`; always bump `prefix-key` (e.g., `prefix-key: v1-rust`) when changing `workspaces`.
+- **Disable incremental compilation & `dev`/`test` debuginfo in ephemeral CI**: On `windows-latest` MSVC, default `dev`/`test` `debug = 2` emits large `.pdb` files that slow `link.exe` and bloat cache upload/download, while `[profile.release] incremental = true` wastes work on ephemeral runners. Set `CARGO_INCREMENTAL: 0`, `CARGO_PROFILE_DEV_DEBUG: 0`, and `CARGO_PROFILE_TEST_DEBUG: 0` in workflow `env:` (leaving local `Cargo.toml` incremental builds intact).
+- **Cancel superseded CI runs + parallel `frontend`/`rust` job ordering**: Add `concurrency: group: ci-${{ github.ref }}, cancel-in-progress: true` to `ci.yml`. When splitting into parallel `frontend` and `rust` Windows jobs, run `npm run build` *before* `npm test` in `frontend` (otherwise contract tests gated on `fs.existsSync('dist/index.html')` silently skip), and run `npm ci && npm run build` directly in `rust` (~11s with npm cache, faster than serializing on artifact upload/download) because `tauri::generate_context!()` requires `frontendDist` (`../dist`) at compile time.
+- **Fault-tolerant Windows Defender exclusion**: On `windows-latest`, exclude `$env:GITHUB_WORKSPACE`, `$env:USERPROFILE\.cargo`, `$env:CARGO_HOME`, and `$env:RUNNER_TEMP` via `Add-MpPreference -ExclusionPath` in `pwsh` right after checkout/preflight (before `npm ci` and cache extraction). Use `$env:...` instead of `${{ ... }}` inside `run:`, and wrap in `try/catch` + `continue-on-error: true` so managed or tamper-protected runner images emit a `::notice::` instead of failing the job.
 
 Also run `npm run tauri build` when the desktop client artifact must be current
 — CI never produces it, and a green CI does NOT mean the local exe/installer is
@@ -71,7 +79,7 @@ In Tauri v2, `window.open(url, '_blank')` is blocked or silently swallowed by We
 ### 2. Windows Path & Workspace Conventions
 - **User Workspace Placement**: Unless explicitly instructed otherwise by the user (or for internal Hermes runtime plugins), application source code projects MUST be placed under the user's Desktop directory (`C:\Users\<user>\Desktop\<project>`), never under `%LOCALAPPDATA%\hermes\`.
 - **Dynamic Executable Path Resolution**:
-  When Tauri invokes helper scripts or sidecar binaries (e.g., Python scripts or CLI proxies), never hardcode relative offsets like `../../converter.py`. Resolve dynamically via:
+  When Tauri invokes helper scripts or `externalBin` sidecar binaries (e.g., `workbuddy2api-core` or `turing_helper.cjs`), never hardcode brittle relative offsets. Resolve dynamically via:
   ```rust
   let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.to_path_buf()));
   ```
@@ -85,6 +93,8 @@ In Tauri v2, `window.open(url, '_blank')` is blocked or silently swallowed by We
   - correct tauri artifact for this app: **re-derive the number, don't trust a literal** — it grows with every feature (observed 15,641,088 → 15,663,616 after one Rust+frontend change, and shrinks upon dependency pruning, e.g. switching reqwest to native-tls dropped it to 13,630,464). The broken plain-cargo one was 15,572,992 at the same time (≈68 KB smaller); the **gap** is the stable signal, the absolute size is not.
   - **Never encode rigid size numbers into updater scripts (Pitfall)**: An updater asserting `$size -le 15572992` will falsely flag a healthy 13.6MB binary as an empty shell (`artifact-suspicious`) and trigger a rollback deadlock when a dependency optimization legitimately shrinks the binary. Updaters must use a loose floor (e.g. 10MB) only to catch truncated stubs, leaving the decisive check to the hashed frontend asset filename (`index-*.js`).
   - **NSIS installer size ≠ main exe size — the 10MB rule kills a healthy release.** The bundle artifact is LZMA-compressed: the 13.6MB `workbuddy2api.exe` lands inside `workbuddy2api_x.y.z_x64-setup.exe` at roughly 3.5MB. A release workflow that asserts `< 10MB ⇒ artefact-suspicious` (the correct floor for the *uncompressed* exe) rejected a perfectly good 3.48MB installer and aborted the publish step. For installer artifacts: use a **1MB** loose floor (catches 0-byte/truncated writes only), plus a filename assertion bound to the version (`workbuddy2api_${VER}_x64-setup.exe`) so a mismatched artefact cannot ship; the real freshness/integrity signal is the tauri CLI's own exit code, not a size comparison.
+  - **`bundle.externalBin` / `bundle.resources` never land directly in `target/release/` as installer layout — verify the INSTALLER payload too.** Tauri's NSIS bundler compresses configured `externalBin` sidecars and `bundle.resources` straight into `setup.exe` (rather than placing resources next to the release exe). A release gate checking only `target/release/` misses broken bundling, while checking only `setup.exe` compressed size misses a frontend-less main exe. Correct gate (`scripts/verify-build-artifact.mjs`): verify the uncompressed main exe size floor + embedded `dist/assets/*.js` filenames + baked `BUILD_SHA`, then run `7z l -slt setup.exe` (falling back to `target/release/nsis/**/installer.nsi`) and assert the payload includes both the sidecar binary (e.g., `workbuddy2api-core.exe`) and mapped resources (e.g., `turing_helper.cjs`, mapped via `{"../turing_helper.cjs": "turing_helper.cjs"}` to avoid `_up_/` prefix drift).
+  - **Keep CI release verification script output ASCII on Windows runners.** GitHub Actions Windows bash steps may default stdout to **cp1252**, causing non-ASCII logs to fail on legacy runtimes. Keep verification script output strictly ASCII (`[OK]` / `[FAIL]`), or force UTF-8 explicitly (`PYTHONIOENCODING: utf-8` if a script uses Python).
   - **Build Speed & Update Acceleration (Hermes Pattern)**:
     - *Thin LTO & Parallel Codegen*: Full Fat LTO (`lto = true`) in `[profile.release]` forces `codegen-units = 1` and runs monolithic single-threaded link-time optimization over the entire crate tree, starving multi-core CPUs and taking 2-4 minutes even when only a baked Git SHA in `build.rs` changed. Configure `lto = "thin"`, `codegen-units = 16`, and `incremental = true` in `[profile.release]` + `$env:CARGO_INCREMENTAL = '1'` during updates. ThinLTO compiles cross-crate summaries in parallel across all CPU cores and caches incremental codegen units, cutting rebuild link times down to seconds.
     - *Input-Aware Frontend Build Skipping (Hermes `d49da55d4c`)*: In update scripts, inspect `git diff --name-only $diffBase HEAD`. If frontend inputs (`src/`, `index.html`, `vite.config.js`, `package.json`, `package-lock.json`) are untouched and `dist/assets` already contains `index-*.js`, skip `npm run build` and reuse the existing dist assets.
@@ -96,7 +106,6 @@ In Tauri v2, `window.open(url, '_blank')` is blocked or silently swallowed by We
     if([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe)).Contains($js)){"OK: $js"}else{"FAIL: no frontend embedded"}
     ```
   - the frontend's own *string literals* are brotli-compressed and will NOT be found — asset filenames are the reliable marker, and `__BUILD_FINGERPRINT__` values like the git hash appear only in `dist/`, never in the exe.
-- **A venv `python.exe` launcher + real interpreter is ONE logical process, not two.** On Windows, `<venv>\Scripts\python.exe` is a small (~240KB) forwarder that re-execs the base interpreter, so a spawned daemon legitimately shows up as a **parent/child pair with identical command lines** (the launcher has ~1 thread and a few MB RSS; the real one owns the listening socket). Do not diagnose it as a leftover/duplicate process and do not "clean it up" — distinguish them by thread count, working set, and which PID holds the port.
 - **MSYS / Git Bash `link.exe` Collision on Missing MSVC (Pitfall)**:
   When Microsoft Visual Studio C++ Build Tools (MSVC) is not installed on a clean Windows system, Cargo targeting `x86_64-pc-windows-msvc` looks for `link.exe` in `%PATH%`. If Git for Windows (or Git Bash / MSYS) is in PATH, Windows locates `/usr/bin/link.exe` (which is GNU coreutils hard link tool `link FILE1 FILE2`), causing build scripts or crate linking to fail with confusing errors:
   `error: linking with link.exe failed: exit code: 1`
@@ -192,7 +201,7 @@ Desktop proxy and utility apps frequently require running silently in the backgr
     - **Static string assertions can lock a bug in**: a test asserting the source merely *contains* `since_ms` will stay green while the feature is broken. Assert the negative too (`!/since_ms|page_size/`), or better, derive the expected keys from the Rust signature / built binary.
 
 ### 5. Windows Subprocess Window Suppression (`CREATE_NO_WINDOW`) & Embedded Live Logging
-When a desktop GUI application launches backend CLI tools, Python runtimes, or proxies, Windows defaults to creating a visible black console (CMD) window for child processes unless explicitly suppressed. Users generally dislike intrusive black CMD popups and expect all runtime/debug logs to be accessible directly inside the GUI console itself.
+When a desktop GUI application launches backend CLI tools, sidecars, or proxies, Windows defaults to creating a visible black console (CMD) window for child processes unless explicitly suppressed. Users generally dislike intrusive black CMD popups and expect all runtime/debug logs to be accessible directly inside the GUI console itself.
 - **Silent Background Launch**:
   Import `std::os::windows::process::CommandExt` and apply `CREATE_NO_WINDOW (0x08000000)`:
   ```rust
@@ -212,13 +221,8 @@ When a desktop GUI application launches backend CLI tools, Python runtimes, or p
      let log_file = std::fs::OpenOptions::new().create(true).write(true).append(true).open(&log_path)?;\n     let log_err = log_file.try_clone()?;\n     cmd.stdout(Stdio::from(log_file)).stderr(Stdio::from(log_err));
      ```
   2. **UTF-8 Encoding & Lossy Decoding Safeguard (Pitfall)**:
-     On Windows, child runtimes (especially Python) frequently default to system code page (e.g. GBK/CP936) output, causing `std::fs::read_to_string` in Rust to crash with: `stream did not contain valid UTF-8`.
-     - **Force UTF-8 Environment**: In Rust, inject UTF-8 environment variables before spawning:
-       ```rust
-       cmd.env("PYTHONIOENCODING", "utf-8");
-       cmd.env("PYTHONUTF8", "1");
-       ```
-     - **Lossy Fallback in File Reading**: Never call `read_to_string`. Read raw bytes and decode using `String::from_utf8_lossy(&bytes)`:
+     On Windows, child CLI processes may emit OEM code page (e.g. GBK/CP936) output, causing `std::fs::read_to_string` in Rust to crash with: `stream did not contain valid UTF-8`.
+     - **Lossy Fallback in File Reading**: Never call `read_to_string` on child log files. Read raw bytes and decode using `String::from_utf8_lossy(&bytes)` (and inject `PYTHONIOENCODING=utf-8` / `PYTHONUTF8=1` if spawning Python helpers):
        ```rust
        let bytes = std::fs::read(&log_path).map_err(|e| e.to_string())?;
        let text = String::from_utf8_lossy(&bytes);
@@ -235,9 +239,9 @@ When bridging upstream AI platforms (e.g. WorkBuddy, Copilot, or multi-model pro
   3. **Thinking/Reasoning Mode Control**: For reasoning-capable models, dynamically populate reasoning effort options (`low`, `high`, `xhigh`, `max`) from metadata, and provide a `🚫 关闭思考` option that injects `chat_template_kwargs: {"enable_thinking": false}` into upstream requests.
 
 ### 7. Local Daemon & Microservice Resilience
-When desktop plugins or panels depend on a background microservice running on a local loopback port (e.g. `fetch_quota.py --serve` on `127.0.0.1:18088`):
-- **Ghost Socket Hangs**: If a background process is terminated improperly during update cycles or file-lock clearance, Windows may leave the socket unresponsive or hung in `TIME_WAIT`/deadlock, surfacing UI alerts like `刷新配额失败：本地微服务未响应`.
-- **Clean Recovery Workflow**: Query the port owner (`netstat -ano | grep <port>`), kill lingering PIDs (`Stop-Process -Force`), relaunch via detached silent `pythonw.exe <script> --serve`, and immediately probe `/quota?force=1` for an HTTP 200 payload.
+When desktop plugins or panels depend on a background sidecar/daemon running on a local loopback port:
+- **Ghost Socket Hangs**: If a background process is terminated improperly during update cycles or file-lock clearance, Windows may leave the socket unresponsive or hung in `TIME_WAIT`/deadlock, surfacing UI alerts or connection timeouts.
+- **Clean Recovery Workflow**: Query the port owner (`netstat -ano` or Win32 `GetExtendedTcpTable`), kill the exact lingering PID/tree (`taskkill /F /T /PID <pid>`), relaunch the detached sidecar/daemon with `CREATE_NO_WINDOW`, and immediately probe `/health` for an HTTP 200 payload.
 
 ### 8. Network Exposure Security Boundaries & Authentication Enforcing
 When a local desktop proxy/daemon exposes an HTTP API (e.g. converting upstream services to an OpenAI-compatible API):
@@ -254,8 +258,8 @@ When a local desktop proxy/daemon exposes an HTTP API (e.g. converting upstream 
   ```
 
 ### 10. Atomic Multi-Process State Persistence (`.tmp` + sync_all + Rename)
-Direct file overwriting via `std::fs::write(&path, ...)` or Python `open(path, 'w')` risks file truncation and JSON parse corruption if the app crashes, reboots, or is read concurrently by backend daemons.
-- **Rule**: Write to a `.tmp` file in the same directory, flush to disk media via `file.sync_all()`, close the file handle (releasing Windows locks), then execute an atomic rename (`std::fs::rename` in Rust / `os.replace` in Python). On error, remove the `.tmp` file to leave no residue and preserve the original intact.
+Direct file overwriting via `std::fs::write(&path, ...)` risks file truncation and JSON parse corruption if the app crashes, reboots, or is read concurrently by backend sidecars.
+- **Rule**: Write to a `.tmp` file in the same directory, flush to disk media via `file.sync_all()`, close the file handle (releasing Windows locks), then execute an atomic rename (`std::fs::rename`). On error, remove the `.tmp` file to leave no residue and preserve the original intact.
 
 ### 11. Subprocess Termination: Direct PID Tree Kill & Bounded Wait
 Never use `powershell Get-CimInstance Win32_Process ... Where-Object CommandLine -like '*name*'` to kill background daemons on Windows. WMI scanning takes 1-2s and risks killing other projects running same-named scripts.
@@ -287,9 +291,8 @@ A frontend consumer reading `h.ok` / `h.input_tokens` while the Rust producer's 
 - **Rule**: for every aggregated payload, keep one test that extracts the fields the JS actually accumulates (`matchAll(/h\.([a-z_]+)/g)`) and asserts each appears in the producer's JSON construction. This catches drift in **both** directions (renamed producer field, or new consumer field) and is mutation-testable: delete the producer field, the test must go red.
 - Prefer extending the producer over degrading the consumer when the consumer's semantics are the product intent (e.g. “stats card follows the selected range”), then lock the new field with a producer-side assertion.
 
-### 17. Vanilla-JS Frontend: Test the MECHANISM, Not the Identifier
-In a plain-JS Tauri frontend there is no component framework to hitch tests on, and the
-tempting test form — `assert.ok(src.includes('pollInFlight'))` — is nearly worthless:
+### 17. Contract & Plain-JS Frontend Tests: Test the MECHANISM, Not the Identifier
+For `node --test` contract suites (and plain-JS frontend modules without a component framework; Svelte/TS UI modules should use Vitest + `@testing-library/svelte` runtime tests alongside contracts), the tempting test form — `assert.ok(src.includes('pollInFlight'))` — is nearly worthless:
 renaming the guard to `pollInFlightXX` still passes it, so it only catches whole-block
 deletion and silently green-lights real regressions. Measured on a real audit: of 17
 mutations to newly added guards, that style caught **6**. The same 104 include-style

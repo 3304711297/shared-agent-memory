@@ -3,7 +3,7 @@
 ## 1. Windows Subprocess Suppression & Live Log Streaming
 
 ### CREATE_NO_WINDOW
-On Windows, child processes (especially Python, Node, or CLI executables) spawn an external black terminal console window unless explicitly suppressed. Always apply `CREATE_NO_WINDOW` via `std::os::windows::process::CommandExt`:
+On Windows, child processes (especially sidecars, Node helpers, or CLI executables) spawn an external black terminal console window unless explicitly suppressed. Always apply `CREATE_NO_WINDOW` via `std::os::windows::process::CommandExt`:
 
 ```rust
 #[cfg(target_os = "windows")]
@@ -20,14 +20,8 @@ On Windows, child processes (especially Python, Node, or CLI executables) spawn 
 Windows console runtimes frequently default to the active OEM code page (GBK/CP936 in Chinese locales). Writing stdout to file and reading it in Rust via `std::fs::read_to_string` causes crashes:
 `stream did not contain valid UTF-8`
 
-**Rule 1: Force UTF-8 in Child Process Environment**
-```rust
-cmd.env("PYTHONIOENCODING", "utf-8");
-cmd.env("PYTHONUTF8", "1");
-```
-
-**Rule 2: Lossy Byte Decoding in Rust File Reader**
-Never rely on strict UTF-8 string parsers for live log streams:
+**Lossy Byte Decoding in Rust File Reader**
+Never rely on strict UTF-8 string parsers for live log streams (and inject `PYTHONIOENCODING=utf-8` / `PYTHONUTF8=1` only if spawning Python helpers):
 ```rust
 let bytes = std::fs::read(&log_path).map_err(|e| e.to_string())?;
 let raw = String::from_utf8_lossy(&bytes);
@@ -110,22 +104,15 @@ When translating proprietary code assistants (e.g. WorkBuddy/Copilot) into stand
 
 ---
 
-## 5. Local Daemon / Microservice Resilience (Quota Monitor Pattern)
+## 5. Local Daemon / Sidecar Resilience
 
-When desktop plugins or panels depend on a background microservice running on a local loopback port (e.g. `fetch_quota.py --serve` on `127.0.0.1:18088`):
+When desktop panels depend on a background sidecar running on a local loopback port (e.g., `127.0.0.1:8787`):
 1. **Ghost Process & Port Hang Pitfall**:
-   If an updater, agent, or user kills the microservice via PID or if the script hangs mid-request, the socket may stay in a zombie/hanging state, causing the GUI to pop up errors like `刷新配额失败：本地微服务未响应` or connection timeouts.
+   If an updater, agent, or parent crash leaves a process orphaned or holding the socket, Windows reports bind failure or connection timeouts.
 2. **Deterministic Triage & Recovery**:
-   - Verify listening port and owner PID: `netstat -ano | grep <port>`
-   - Force kill stale processes holding the port or process name:
-     ```powershell
-     Stop-Process -Id <pid> -Force
-     ```
-   - Relaunch cleanly via silent `pythonw` daemon with no window:
-     ```powershell
-     pythonw.exe fetch_quota.py --serve
-     ```
-   - Validate HTTP 200 response with live payload probe (`/quota?force=1`) before reporting health.
+   - Verify listening port and owner PID (`GetExtendedTcpTable` via `windows-sys`, or `netstat -ano` in CLI triage), and inspect process ancestry (`sysinfo`) before killing to avoid terminating unrelated processes.
+   - Terminate verified stale/orphan PID trees via native `taskkill /F /T /PID <pid>`.
+   - Relaunch cleanly via detached silent process (`CREATE_NO_WINDOW`) and probe `/health` for HTTP 200 before reporting ready.
 
 ---
 
@@ -135,7 +122,7 @@ When desktop plugins or panels depend on a background microservice running on a 
 `reqwest` and many HTTP libraries inspect `HTTP_PROXY`, `HTTPS_PROXY`, and `ALL_PROXY` by default (`trust_env = true`).
 When developers or users have a local mixed proxy (e.g. Karing on `127.0.0.1:3067`), health probes to `127.0.0.1:8787` or OAuth calls to domestic upstream endpoints get routed through `3067`. If the external proxy is disconnected or slow:
 - `/health` probes hang for 10-30 seconds.
-- The UI reports "内核启动失败" even though the Python/backend process is running normally.
+- The UI reports "内核启动失败" even though the sidecar process is running normally.
 
 ### Solution: Explicit `no_proxy()` Clients
 ```rust
@@ -150,24 +137,18 @@ pub fn local_client(timeout_secs: u64) -> reqwest::Client {
 
 ---
 
-## 7. Atomic JSON State Management Across Rust & Python
+## 7. Atomic JSON State Management Across Host & Sidecar
 
-Direct writes to state files (`accounts.json`, `settings.json`) are prone to truncation and race conditions. Always write to a temporary file in the same directory and atomically replace:
+Direct writes to state files (`accounts.json`, `settings.json`) are prone to truncation and race conditions. Always write to a temporary file in the same directory, flush with `sync_all()`, drop the file handle, and atomically replace:
 
-### Rust Pattern
 ```rust
 let tmp_path = path.with_extension("json.tmp");
 let raw = serde_json::to_string_pretty(&state).map_err(|e| e.to_string())?;
-std::fs::write(&tmp_path, raw).map_err(|e| e.to_string())?;
+let mut file = std::fs::File::create(&tmp_path).map_err(|e| e.to_string())?;
+std::io::Write::write_all(&mut file, raw.as_bytes()).map_err(|e| e.to_string())?;
+file.sync_all().map_err(|e| e.to_string())?;
+drop(file);
 std::fs::rename(&tmp_path, &path).map_err(|e| e.to_string())?;
-```
-
-### Python Pattern
-```python
-tmp_path = path.with_suffix(path.suffix + ".tmp")
-with open(tmp_path, "w", encoding="utf-8") as f:
-    json.dump(state, f, ensure_ascii=False, indent=2)
-os.replace(tmp_path, path)
 ```
 
 ---
