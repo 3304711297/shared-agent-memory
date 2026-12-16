@@ -15,6 +15,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
+import subprocess
+import tempfile
 import threading
 import time
 import datetime
@@ -37,6 +40,9 @@ PROXY_URL = os.environ.get("HERMES_QUOTA_PROXY", "http://127.0.0.1:3067")
 _cache_lock = threading.Lock()
 _cache_data: Optional[dict] = None
 _cache_time = 0.0
+
+_refreshed_token_lock = threading.Lock()
+_refreshed_tokens: dict[str, dict[str, str]] = {}
 
 
 def _hermes_home() -> Path:
@@ -223,6 +229,7 @@ def _read_windows_keyring_antigravity() -> Optional[dict[str, Any]]:
             "access_token": tok["access_token"],
             "refresh_token": tok.get("refresh_token", ""),
             "expiry": tok.get("expiry", ""),
+            "auth_method": str(obj.get("auth_method") or "consumer"),
             "project_id": "aicode-consumers",
             "email": _read_keyring_email(),
             "priority": 100,
@@ -233,49 +240,133 @@ def _read_windows_keyring_antigravity() -> Optional[dict[str, Any]]:
 
 
 def _magpie_bridge_accounts_dir() -> Path:
+    """Resolve Magpie agy-bridge isolated accounts directory (agy-bridge preferred over legacy magpie-agy-bridge)."""
     override = os.environ.get("HERMES_MAGPIE_BRIDGE_DIR")
     if override:
         return Path(override) / "accounts"
-    return Path.home() / ".local" / "state" / "magpie-agy-bridge" / "accounts"
+    for rel in ("agy-bridge", "magpie-agy-bridge"):
+        cand = Path.home() / ".local" / "state" / rel / "accounts"
+        if cand.is_dir():
+            return cand
+    return Path.home() / ".local" / "state" / "agy-bridge" / "accounts"
+
+
+def _read_magpie_bridge_metadata(bridge_root: Path) -> tuple[Optional[str], dict[str, dict[str, Any]]]:
+    """Read active account hint from sessions.json and tier/activity metadata from models.json."""
+    latest_acct_id: Optional[str] = None
+    latest_at = -1
+    sessions_file = bridge_root / "sessions.json"
+    if sessions_file.is_file():
+        try:
+            sdata = json.loads(sessions_file.read_text(encoding="utf-8"))
+            for entry in sdata.get("entries") or []:
+                key = str(entry.get("key") or "")
+                at_val = int(entry.get("at") or 0)
+                if key.startswith("acct:") and at_val >= latest_at:
+                    parts = key.split(":")
+                    if len(parts) >= 2 and parts[1]:
+                        latest_acct_id = parts[1]
+                        latest_at = at_val
+        except Exception:
+            pass
+
+    model_meta: dict[str, dict[str, Any]] = {}
+    models_file = bridge_root / "models.json"
+    if models_file.is_file():
+        try:
+            mdata = json.loads(models_file.read_text(encoding="utf-8"))
+            by_agy = mdata.get("byAgy") if isinstance(mdata, dict) else None
+            if isinstance(by_agy, dict):
+                for k, info in by_agy.items():
+                    if "#" not in str(k) or not isinstance(info, dict):
+                        continue
+                    acct_id = str(k).rsplit("#", 1)[-1].strip()
+                    if not acct_id:
+                        continue
+                    at_val = int(info.get("at") or 0)
+                    prev = model_meta.get(acct_id)
+                    if prev is None or at_val >= prev.get("at", 0):
+                        model_meta[acct_id] = {
+                            "at": at_val,
+                            "tier": str(info.get("tier") or ""),
+                            "tierName": str(info.get("tierName") or ""),
+                        }
+        except Exception:
+            pass
+
+    return latest_acct_id, model_meta
 
 
 def _read_magpie_bridge_accounts() -> list[tuple[Path, dict[str, Any]]]:
     """Read Google Antigravity OAuth tokens saved by Magpie's agy-bridge plugin."""
-    accounts_dir = _magpie_bridge_accounts_dir()
-    if not accounts_dir.is_dir():
+    primary_dir = _magpie_bridge_accounts_dir()
+    scan_dirs: list[Path] = []
+    if primary_dir.is_dir():
+        scan_dirs.append(primary_dir)
+
+    if not os.environ.get("HERMES_MAGPIE_BRIDGE_DIR"):
+        default_new = Path.home() / ".local" / "state" / "agy-bridge" / "accounts"
+        default_old = Path.home() / ".local" / "state" / "magpie-agy-bridge" / "accounts"
+        if primary_dir == default_new and default_old.is_dir() and default_old not in scan_dirs:
+            scan_dirs.append(default_old)
+
+    if not scan_dirs:
         return []
 
-    found: list[tuple[float, Path, dict[str, Any]]] = []
-    for acct_dir in sorted(accounts_dir.iterdir()):
-        if not acct_dir.is_dir():
-            continue
-        tok_file = acct_dir / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
-        if not tok_file.is_file():
-            continue
-        try:
-            obj = json.loads(tok_file.read_text(encoding="utf-8"))
-            tok = obj.get("token") if isinstance(obj, dict) else None
-            if not isinstance(tok, dict) or not tok.get("access_token"):
+    found: list[tuple[tuple[int, float], Path, dict[str, Any]]] = []
+    seen_emails: dict[str, int] = {}
+
+    for accounts_dir in scan_dirs:
+        latest_acct_id, model_meta = _read_magpie_bridge_metadata(accounts_dir.parent)
+        for acct_dir in sorted(accounts_dir.iterdir()):
+            if not acct_dir.is_dir():
                 continue
-            email = str(obj.get("id_token_email") or acct_dir.name).strip()
-            cli_log = acct_dir / ".gemini" / "antigravity-cli" / "cli.log"
-            mtime = cli_log.stat().st_mtime if cli_log.exists() else tok_file.stat().st_mtime
-            found.append((
-                mtime,
-                tok_file,
-                {
-                    "access_token": tok["access_token"],
+            tok_file = acct_dir / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+            if not tok_file.is_file():
+                continue
+            try:
+                obj = json.loads(tok_file.read_text(encoding="utf-8"))
+                tok = obj.get("token") if isinstance(obj, dict) else None
+                if not isinstance(tok, dict) or not (tok.get("access_token") or tok.get("refresh_token")):
+                    continue
+                email = str(obj.get("id_token_email") or acct_dir.name).strip()
+                cli_log = acct_dir / ".gemini" / "antigravity-cli" / "cli.log"
+                tok_mtime = tok_file.stat().st_mtime
+                log_mtime = cli_log.stat().st_mtime if cli_log.exists() else 0.0
+                meta = model_meta.get(acct_dir.name, {})
+                meta_at = float(meta.get("at") or 0) / 1000.0
+                activity = max(tok_mtime, log_mtime, meta_at)
+                is_session_active = acct_dir.name == latest_acct_id
+                sort_key = (1 if is_session_active else 0, activity)
+
+                tier_str = f"{meta.get('tier', '')} {meta.get('tierName', '')}".lower()
+                is_pro = "pro" in tier_str
+                auth_payload: dict[str, Any] = {
+                    "access_token": tok.get("access_token", ""),
                     "refresh_token": tok.get("refresh_token", ""),
                     "expiry": tok.get("expiry", ""),
+                    "auth_method": str(obj.get("auth_method") or "consumer"),
                     "project_id": "aicode-consumers",
                     "email": email,
                     "priority": 100,
                     "_source_kind": "magpie_bridge",
-                    "_mtime": mtime,
-                },
-            ))
-        except Exception:
-            continue
+                    "_mtime": activity,
+                    "_is_session_active": is_session_active,
+                }
+                if is_pro:
+                    auth_payload["plan"] = "pro"
+                    auth_payload["is_pro"] = True
+
+                email_key = email.lower()
+                existing_idx = seen_emails.get(email_key)
+                if existing_idx is not None:
+                    if sort_key > found[existing_idx][0]:
+                        found[existing_idx] = (sort_key, tok_file, auth_payload)
+                else:
+                    seen_emails[email_key] = len(found)
+                    found.append((sort_key, tok_file, auth_payload))
+            except Exception:
+                continue
 
     found.sort(key=lambda item: item[0], reverse=True)
     return [(p, auth) for _, p, auth in found]
@@ -778,27 +869,61 @@ def check_workbuddy_status() -> dict[str, Any]:
     }
 
 
-def _build_google_opener():
-    """Build urllib opener using HERMES_QUOTA_PROXY, reachable local 3067 proxy, or system default."""
+def _resolve_google_proxy_url() -> Optional[str]:
+    """Return explicit HERMES_QUOTA_PROXY or reachable local 3067 proxy URL, else None."""
     import socket
-    import urllib.request
     from urllib.parse import urlparse
 
     explicit_proxy = os.environ.get("HERMES_QUOTA_PROXY")
     if explicit_proxy:
-        return urllib.request.build_opener(
-            urllib.request.ProxyHandler({"http": explicit_proxy, "https": explicit_proxy})
-        )
+        return explicit_proxy
     try:
         parsed = urlparse(PROXY_URL)
         host = parsed.hostname or "127.0.0.1"
         port = parsed.port or 3067
         with socket.create_connection((host, port), timeout=0.25):
-            return urllib.request.build_opener(
-                urllib.request.ProxyHandler({"http": PROXY_URL, "https": PROXY_URL})
-            )
+            return PROXY_URL
     except Exception:
-        return urllib.request.build_opener()
+        return None
+
+
+def _build_google_opener():
+    """Build urllib opener using HERMES_QUOTA_PROXY, reachable local 3067 proxy, or system default."""
+    import urllib.request
+
+    proxy_url = _resolve_google_proxy_url()
+    if proxy_url:
+        return urllib.request.build_opener(
+            urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url})
+        )
+    return urllib.request.build_opener()
+
+
+def _parse_expiry_ts(expiry_str: Any) -> Optional[float]:
+    """Parse ISO-8601 expiry timestamp (handling Z suffix and >6 fractional digits)."""
+    if not expiry_str or not isinstance(expiry_str, str):
+        return None
+    s = expiry_str.strip()
+    if not s:
+        return None
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    s = re.sub(r"(\.\d{6})\d+", r"\1", s)
+    try:
+        dt = datetime.datetime.fromisoformat(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=datetime.timezone.utc)
+        return dt.timestamp()
+    except Exception:
+        return None
+
+
+def _is_token_expired(expiry_str: Any, leeway_sec: float = 30.0) -> bool:
+    """Return True only when expiry_str parses cleanly and is already expired (within leeway)."""
+    ts = _parse_expiry_ts(expiry_str)
+    if ts is None:
+        return False
+    return ts <= (time.time() + leeway_sec)
 
 
 def _refresh_google_access_token(auth: dict, opener) -> Optional[str]:
@@ -832,14 +957,153 @@ def _refresh_google_access_token(auth: dict, opener) -> Optional[str]:
         return None
 
 
+def _parse_quota_groups(groups: list[dict[str, Any]]) -> tuple[Optional[float], Optional[str], Optional[float], Optional[str]]:
+    """Extract Gemini 5h & weekly remaining percentages and reset timestamps from API or agy CLI groups."""
+    quota_5h: Optional[float] = None
+    reset_5h: Optional[str] = None
+    quota_weekly: Optional[float] = None
+    reset_weekly: Optional[str] = None
+
+    for g in groups or []:
+        if not isinstance(g, dict):
+            continue
+        dname = str(g.get("displayName") or g.get("name") or "")
+        for b in g.get("buckets") or []:
+            if not isinstance(b, dict):
+                continue
+            bid = str(b.get("bucketId") or b.get("id") or "")
+            window = str(b.get("window") or "").lower()
+            frac_raw = b.get("remainingFraction")
+            if frac_raw is None:
+                frac_raw = b.get("remaining_fraction")
+            if frac_raw is None:
+                frac_raw = 1.0
+            try:
+                pct = round(float(frac_raw) * 100, 1)
+            except (TypeError, ValueError):
+                continue
+            reset_time = b.get("resetTime") or b.get("reset_time")
+
+            if "gemini" in dname.lower() or "gemini" in bid.lower():
+                if ("5h" in bid.lower() or window == "5h") and quota_5h is None:
+                    quota_5h = pct
+                    reset_5h = reset_time
+                elif ("week" in bid.lower() or "weekly" in bid.lower() or window == "weekly") and quota_weekly is None:
+                    quota_weekly = pct
+                    reset_weekly = reset_time
+
+    return quota_5h, reset_5h, quota_weekly, reset_weekly
+
+
+def _fetch_quota_via_agy_cli(auth: dict, cache_key: str) -> Optional[dict]:
+    """Refresh OAuth token and fetch quota via agy.exe usage --json in an isolated temp home.
+
+    Running in a temporary directory avoids SQLite/log lock contention with active agy ACP
+    processes and captures the refreshed access_token in memory for fast subsequent HTTP polls.
+    """
+    import shutil
+
+    agy_exe = _magpie_agy_exe()
+    if not agy_exe.is_file():
+        return None
+    if not (auth.get("refresh_token") or auth.get("access_token")):
+        return None
+
+    tmp_dir = tempfile.mkdtemp(prefix="hermes-agy-quota-")
+    try:
+        tmp_path = Path(tmp_dir)
+        cli_dir = tmp_path / ".gemini" / "antigravity-cli"
+        cli_dir.mkdir(parents=True, exist_ok=True)
+        tok_file = cli_dir / "antigravity-oauth-token"
+        payload = {
+            "token": {
+                "access_token": auth.get("access_token", ""),
+                "token_type": "Bearer",
+                "refresh_token": auth.get("refresh_token", ""),
+                "expiry": auth.get("expiry", ""),
+            },
+            "auth_method": str(auth.get("auth_method") or "consumer"),
+            "id_token_email": auth.get("email", ""),
+        }
+        tok_file.write_text(json.dumps(payload), encoding="utf-8")
+
+        env = os.environ.copy()
+        env["USERPROFILE"] = str(tmp_path)
+        env["HOME"] = str(tmp_path)
+        env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "1"
+        # Force agy.exe composite_token_storage to use the isolated file token instead of Windows Credential Manager.
+        env["SSH_CONNECTION"] = "127.0.0.1 1 127.0.0.1 22"
+        proxy_url = _resolve_google_proxy_url()
+        if proxy_url:
+            env.setdefault("HTTP_PROXY", proxy_url)
+            env.setdefault("HTTPS_PROXY", proxy_url)
+
+        run_kwargs: dict[str, Any] = {
+            "cwd": str(tmp_path),
+            "env": env,
+            "capture_output": True,
+            "text": True,
+            "timeout": 20,
+            "encoding": "utf-8",
+            "errors": "replace",
+        }
+        if os.name == "nt":
+            run_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+
+        proc = subprocess.run([str(agy_exe), "usage", "--json"], **run_kwargs)
+        if proc.returncode != 0 or not proc.stdout:
+            return None
+
+        parsed_out = json.loads(proc.stdout)
+        groups = ((parsed_out.get("command") or {}).get("data") or {}).get("groups")
+        if not isinstance(groups, list):
+            return None
+
+        try:
+            updated_obj = json.loads(tok_file.read_text(encoding="utf-8"))
+            updated_tok = updated_obj.get("token") if isinstance(updated_obj, dict) else None
+            if isinstance(updated_tok, dict) and updated_tok.get("access_token"):
+                with _refreshed_token_lock:
+                    _refreshed_tokens[cache_key] = {
+                        "access_token": updated_tok["access_token"],
+                        "expiry": updated_tok.get("expiry", ""),
+                    }
+        except Exception:
+            pass
+
+        return {"groups": groups}
+    except Exception:
+        return None
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def _token_cache_key(auth_path: Path, auth: dict) -> str:
+    ident = str(auth.get("email") or auth_path).strip().lower()
+    secret_hint = str(auth.get("refresh_token") or auth.get("access_token") or "")[:24]
+    return f"{ident}|{secret_hint}"
+
+
 def _fetch_single_google_quota(auth_path: Path, auth: dict) -> Optional[dict]:
     token = auth.get("access_token", "")
+    expiry = auth.get("expiry", "")
+    refresh_token = auth.get("refresh_token", "")
     project_id = auth.get("project_id", "aicode-consumers")
     email = auth.get("email", "")
     priority = auth.get("priority", 0)
 
-    if not token:
+    if not token and not refresh_token:
         return None
+
+    cache_key = _token_cache_key(auth_path, auth)
+    with _refreshed_token_lock:
+        cached = _refreshed_tokens.get(cache_key)
+    if cached and cached.get("access_token") and not _is_token_expired(cached.get("expiry")):
+        disk_ts = _parse_expiry_ts(expiry) or 0.0
+        cached_ts = _parse_expiry_ts(cached.get("expiry")) or 0.0
+        if cached_ts >= disk_ts or _is_token_expired(expiry):
+            token = cached["access_token"]
+            expiry = cached.get("expiry", "")
 
     url = "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary"
     payload = json.dumps({"project": project_id}).encode("utf-8")
@@ -863,39 +1127,33 @@ def _fetch_single_google_quota(auth_path: Path, auth: dict) -> Optional[dict]:
             return json.loads(res.read().decode("utf-8"))
 
     raw: Optional[dict] = None
-    try:
-        raw = _call_api(token)
-    except Exception as exc:
-        if getattr(exc, "code", None) == 401:
-            refreshed = _refresh_google_access_token(auth, opener)
-            if refreshed:
-                try:
-                    raw = _call_api(refreshed)
-                except Exception:
-                    return None
-        if raw is None:
-            return None
+    needs_refresh = (not token) or _is_token_expired(expiry)
+    if not needs_refresh:
+        try:
+            raw = _call_api(token)
+        except Exception as exc:
+            if getattr(exc, "code", None) == 401:
+                needs_refresh = True
+            else:
+                return None
 
-    quota_5h: Optional[float] = None
-    reset_5h: Optional[str] = None
-    quota_weekly: Optional[float] = None
-    reset_weekly: Optional[str] = None
+    if raw is None and needs_refresh:
+        refreshed = _refresh_google_access_token(auth, opener)
+        if refreshed:
+            with _refreshed_token_lock:
+                _refreshed_tokens[cache_key] = {"access_token": refreshed, "expiry": ""}
+            try:
+                raw = _call_api(refreshed)
+            except Exception:
+                raw = None
 
-    for g in raw.get("groups", []):
-        dname = g.get("displayName", "")
-        for b in g.get("buckets", []):
-            bid = b.get("bucketId", "")
-            frac = b.get("remainingFraction", 1.0)
-            pct = round(frac * 100, 1)
-            reset_time = b.get("resetTime")
+        if raw is None and auth.get("_source_kind") in ("magpie_bridge", "keyring"):
+            raw = _fetch_quota_via_agy_cli(auth, cache_key)
 
-            if "Gemini" in dname or "gemini" in bid:
-                if "5h" in bid and quota_5h is None:
-                    quota_5h = pct
-                    reset_5h = reset_time
-                elif ("week" in bid or "weekly" in bid) and quota_weekly is None:
-                    quota_weekly = pct
-                    reset_weekly = reset_time
+    if raw is None:
+        return None
+
+    quota_5h, reset_5h, quota_weekly, reset_weekly = _parse_quota_groups(raw.get("groups", []))
 
     is_pro = (auth.get("plan") == "pro") or (auth.get("is_pro") is True)
     return {
@@ -922,6 +1180,11 @@ def fetch_google_quota(force: bool = False) -> dict:
         if not force and _cache_data is not None and (now - _cache_time < CACHE_TTL):
             # Check if active account shifted
             active_email = _get_active_email()
+            if not active_email and _cache_data.get("mode") == "magpie_bridge" and len(_cache_data.get("accounts", [])) > 1:
+                bridge_items = _read_magpie_bridge_accounts()
+                if bridge_items:
+                    active_item = next((a for _, a in bridge_items if a.get("_is_session_active")), bridge_items[0][1])
+                    active_email = active_item.get("email")
             if active_email and _cache_data.get("account") != active_email:
                 accounts = _cache_data.get("accounts", [])
                 target = next((a for a in accounts if a.get("account") == active_email), None)
@@ -984,7 +1247,8 @@ def fetch_google_quota(force: bool = False) -> dict:
 
     active_email = _get_active_email()
     if not active_email and source_kind in ("magpie_bridge", "keyring") and auth_items:
-        active_email = auth_items[0][1].get("email")
+        active_item = next((a for _, a in auth_items if a.get("_is_session_active")), auth_items[0][1])
+        active_email = active_item.get("email")
 
     parsed_accounts: list[dict[str, Any]] = []
     with ThreadPoolExecutor(max_workers=min(4, len(auth_items))) as executor:
@@ -1002,12 +1266,15 @@ def fetch_google_quota(force: bool = False) -> dict:
         # WorkBuddy 积分是独立数据源，必须保持实时 —— 旧实现整端点退回磁盘缓存，
         # 导致 force 刷新后 WorkBuddy 积分永远钉在缓存快照（用户可见 bug）。
         wb_status = check_workbuddy_status()
+        magpie_status = check_magpie_usage()
+        providers_degraded = ([magpie_status] if magpie_status.get("status") == "online" else []) + [wb_status]
         degraded: dict[str, Any] = {
             "status": "degraded",
             "degraded": True,
-            "degradedReason": "Google 官方配额接口拉取失败（token 过期或网络不可达，可检查 EasyCLIProxyAPI 网关是否运行）；Google 额度为磁盘缓存快照，WorkBuddy 积分为实时探测",
+            "degradedReason": "Google 官方配额接口拉取失败（OAuth 凭据已过期或网络代理不可达，可检查 Magpie agy-bridge / 本地代理）；Google 额度为磁盘缓存快照，WorkBuddy 积分为实时探测",
+            "magpie": magpie_status,
             "workbuddy": wb_status,
-            "providers": [wb_status],
+            "providers": providers_degraded,
             "source": f"⚠️ 降级模式：Google 配额不可用 · WorkBuddy 实时 · {time.strftime('%H:%M:%S')}",
             "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "updatedAtLocal": time.strftime("%H:%M:%S"),
@@ -1264,13 +1531,13 @@ def format_quota_markdown(data: dict) -> str:
 
 
 @router.get("/rate_limit")
-async def rate_limit():
+def rate_limit():
     """WorkBuddy(8787) 上游频率限制状态与滚动用量观测（只读，不消耗配额）。"""
     return _workbuddy_rate_limit()
 
 
 @router.get("/quota")
-async def quota(force: str = Query("", description="force=1 bypasses the 30s cache")):
+def quota(force: str = Query("", description="force=1 bypasses the 30s cache")):
     data = fetch_google_quota(force=force in ("1", "true", "yes"))
     if "error" in data:
         return JSONResponse(status_code=502, content=data)

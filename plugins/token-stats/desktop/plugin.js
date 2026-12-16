@@ -333,8 +333,8 @@ function AntigravityQuotaChip({ ctx }) {
       const data = await rest.call(ctx || pluginCtx, path)
       if (data && (data.status === 'ok' || data.status === 'degraded')) {
         setQuotaData({
-          quota5h: data.quota5h != null ? Math.round(data.quota5h * 10) / 10 : 100,
-          quotaWeekly: data.quotaWeekly != null ? Math.round(data.quotaWeekly * 10) / 10 : 100,
+          quota5h: data.quota5h != null ? Math.round(data.quota5h * 10) / 10 : (data.degraded ? null : 100),
+          quotaWeekly: data.quotaWeekly != null ? Math.round(data.quotaWeekly * 10) / 10 : (data.degraded ? null : 100),
           reset5h: data.reset5h,
           resetWeekly: data.resetWeekly,
           source: data.source || 'Google 官方直连',
@@ -447,7 +447,7 @@ function AntigravityQuotaChip({ ctx }) {
                     }),
                     jsxs('span', {
                       className: cn('font-mono font-bold tracking-tight', getTextColor(quotaData.quota5h)),
-                      children: [quotaData.quota5h, '%'],
+                      children: [quotaData.quota5h != null ? `${quotaData.quota5h}%` : '--'],
                     }),
                   ],
                 }),
@@ -470,7 +470,7 @@ function AntigravityQuotaChip({ ctx }) {
                     }),
                     jsxs('span', {
                       className: cn('font-mono font-bold tracking-tight', getTextColor(quotaData.quotaWeekly)),
-                      children: [quotaData.quotaWeekly, '%'],
+                      children: [quotaData.quotaWeekly != null ? `${quotaData.quotaWeekly}%` : '--'],
                     }),
                   ],
                 }),
@@ -539,7 +539,7 @@ function AntigravityQuotaChip({ ctx }) {
                 jsx('span', { className: 'text-xs leading-4', children: '⚠️' }),
                 jsx('span', {
                   className: 'text-[0.6875rem] leading-4',
-                  children: '降级模式：Google 配额接口不可用，额度为缓存快照；WorkBuddy 积分为实时值',
+                  children: quotaData.degradedReason || '降级模式：Google 配额接口不可用，额度为缓存快照；WorkBuddy 积分为实时值',
                 }),
               ],
             }),
@@ -1050,8 +1050,8 @@ function QuotaPage({ ctx }) {
       const res = await rest.call(ctx || pluginCtx, path)
       if (res && (res.status === 'ok' || res.status === 'degraded')) {
         setData({
-          quota5h: res.quota5h != null ? Math.round(res.quota5h * 10) / 10 : 100,
-          quotaWeekly: res.quotaWeekly != null ? Math.round(res.quotaWeekly * 10) / 10 : 100,
+          quota5h: res.quota5h != null ? Math.round(res.quota5h * 10) / 10 : (res.degraded ? null : 100),
+          quotaWeekly: res.quotaWeekly != null ? Math.round(res.quotaWeekly * 10) / 10 : (res.degraded ? null : 100),
           reset5h: res.reset5h,
           resetWeekly: res.resetWeekly,
           source: res.source || 'Google 官方直连 (EasyCLIProxyAPI)',
