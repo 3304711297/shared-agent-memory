@@ -75,3 +75,19 @@ metadata:
    - `GHSA-wrw7-89jp-8q8g`（`RUSTSEC-2024-0429`）源自 `tauri 2.x` 旧小版本间接依赖的 `gtk 0.18` / `glib 0.18.5`；不要用 `audit.toml` 忽略，将 `tauri` 升至 `2.13.1`（带动 `gtk 0.19` / `glib 0.22.11`）及 `@tauri-apps/cli` 升至 `^2.13.1` 即可无害根治。
 3. **GitHub 网页侧边栏语言占比缓存滞后判定**：
    - 仓库大幅更换语言后，GitHub 网页 `/_sidebar` 语言条会短时继续返回更早 commit 的缓存快照；核实当前真实语言统计应查 REST `/repos/{owner}/{repo}/languages` 或 GraphQL `languages` 字段，不可仅凭侧边栏缓存误判推送失败。
+
+---
+
+## 五、2026-12-16 `v0.5.0` 收口：纯 Windows 化、Fail-Closed 锁与 CI/Release 去重
+
+1. **架构边界拍板：仅支持 Windows 端（`d73cc31`、`4b2beea`）**：
+   - 用户于 2026-12-16 明确拍板：`workbuddy2api` **仅支持 Windows**，后续不会支持 Linux / macOS / WSL / Android；禁止再引入跨平台/WSL 分支或非 Windows CI job。
+   - 已删除 `ci-linux`（`70f34fa`）、`wb2a-sidecar` `--wsl`/`--scan-all-users`/XDG/`SIGTERM`、Unix `0o600`、`proxy.rs` Unix 进程树/非 Windows target、`wb2a-atrest` Linux/macOS 路径探测及 `tauri.conf.json` `icon.icns`/`android` 配置；`upstream-watch.yml` 亦统一至 `windows-latest`（仅保留 Windows API 所需的极简编译桩及 Git Bash 命令提示）。
+2. **17 项审计加固与 `accounts.json` Fail-Closed 文件锁（`038003b`、`70f34fa`）**：
+   - `src-tauri/src/commands/shared.rs::lock_accounts` 与 `wb2a-kernel` `CredentialManager::lock_accounts_file` 已移除 `.ok()` 静默降级：跨进程加锁失败必须 **fail-closed** 返回错误，严禁无锁读写 `accounts.json`。
+   - `target_uid` 缺失或未匹配时禁止回退 `active_uid`，刷新非活跃账号时禁止覆写旧版 `workbuddy-desktop.info`，Tauri 手动刷新请求头与内核对齐；`11140` 连坐按 realm 冷却（`restriction_pause_remaining(realm)`）接入 `rotator`/`middleware`；`Authorization` 解析防非 UTF-8 panic，`/api/desensitize_check` 加请求体大小上限。
+3. **CI 与 Release 去重 + `action-gh-release` HTTP 403 陷阱（`b92cefe`、`1fe5699`）**：
+   - 移除 `ci.yml` 的 `workflow_call:`，`release.yml` 合并为**单 Job（`release`）**，声明 `permissions: contents: write, actions: read`：将 `tag` 与 `tauri.conf.json` 版本校验（`id: ver`）前置至 `npm ci`/Rust 安装前快退；随后查询 `ci.yml` 同 `head_sha` 运行结果（`id: ci`），已通过则跳过 6 项重复检查（`check-premarked-sync`、`build`、`check`、`test`、`clippy`、`cargo test`），未通过则复用 `--release` 边车同机补跑，若最近已完成的 `ci.yml` 非 `success` 则 fail-closed 阻断。
+   - **Tag 发布 `target_commitish` 403 坑（`1fe5699`）**：`push: tags: v*` 触发发版时，若向 `softprops/action-gh-release` 显式传 `target_commitish: ${{ github.sha }}` 且对应提交范围修改过 `.github/workflows/`，GitHub API 会因 `GITHUB_TOKEN` 缺少 `workflows: write` 返回 `403 Resource not accessible by integration`。规范：仅 `workflow_dispatch` 传入 `target_commitish`（`${{ github.event_name == 'workflow_dispatch' && github.sha || '' }}`），tag 推送留空。
+   - **`windows-latest` Bash CRLF 防御（`3675381`）**：Bash `$(...)` 仅剥 `\n` 不剥 `\r`，`upstream-watch.yml` 全部 `get_issue()` 在 `printf` 前先执行 `out=${out//$'\r'/}`（并由 `tests/test_upstream_watch_contract.test.js` 锁定），防止 `gh --jq` 输出 `\r\n` 污染参数。
+   - **`v0.5.0` 发布验证**：`715ded9` 推进版本后于 `1fe5699` 打标发布，[CI Run #49748594442](https://github.com/3304711297/workbuddy2api/actions/runs/49748594442) 与 [Release Run #49749787442](https://github.com/3304711297/workbuddy2api/actions/runs/49749787442)（6 项重复检查 `skipped`）均绿，NSIS 安装包已正式上线。
