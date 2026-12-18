@@ -5,7 +5,7 @@ description: "Chrome DevTools MCP调页/查CSS/自动化时必用。DevTools协�
 
 # Chrome DevTools MCP
 
-Use Chrome DevTools via MCP for efficient web page debugging, troubleshooting, visual & CSS styling inspection, performance profiling, and browser automation. Covers the 30 deferred `mcp__chrome_devtools__*` tools.
+Use Chrome DevTools via MCP for efficient web page debugging, troubleshooting, visual & CSS styling inspection, performance profiling, and browser automation. Covers the deferred `mcp__chrome_devtools__*` tool set (the MCP server enumerates it at startup — 32 tools at v1.12.0; treat the live list as authoritative, not a fixed count).
 
 ## Core Concepts
 
@@ -38,14 +38,17 @@ Additional tooling can be enabled in `config.yaml` via flags:
 - Use pagination (`pageIdx`, `pageSize`) and filtering (`types`) on log and network lists.
 - Set `includeSnapshot: false` on input actions unless you specifically need the updated page state immediately.
 
-### Tool selection guide (v1.10.1)
+### Tool selection guide (v1.12.0 baseline, v1.13.0–v1.17.0 updates)
 
-- **Structure & Automation**: `take_snapshot` (text-based accessibility tree, fast, token-efficient).
-- **Visual inspection**: `take_screenshot` (when human review or visual state verification is required).
-- **CSS & Styling inspection**: Use `get_css_styles` to inspect matched CSS rules, cascade, inherited styles, and CSS variables for an element.
-- **Computed values & JS state**: Use `evaluate_script` for resolved styles (`window.getComputedStyle()`), DOM properties, or runtime JS data not exposed in the accessibility tree.
-- **Network & Diagnostics**: `list_network_requests`, `get_network_request`, `list_console_messages`, `get_console_message`.
-- **Performance**: `performance_start_trace`, `performance_stop_trace`, `performance_analyze_insight`.
+- **Structure & Automation**: `take_snapshot` (text-based accessibility tree, fast, token-efficient; note: `selector` was removed in v1.17.0 — omit it and inspect full/scoped snapshot output directly or via `filePath`).
+- **Visual inspection**: `take_screenshot` (supports `transparent` screenshots as of v1.14.0; use when human review or visual state verification is required).
+- **CSS & Styling inspection**: Use `get_css_styles` to inspect matched CSS rules, cascade, inherited styles, computed styles, and inline-resolved CSS custom variable values (added in v1.14.0).
+- **Computed values & JS state**: Use `evaluate_script` for resolved styles (`window.getComputedStyle()`), DOM properties, or runtime JS data not available via `get_css_styles` or `take_snapshot`.
+- **Network & Diagnostics**: `list_network_requests` (includes service workers as of v1.14.0), `get_network_request`, `list_console_messages`, `get_console_message` (includes service workers as of v1.14.0).
+- **DevTools comments (v1.16.0+)**: `open_devtools`, `get_devtools_comments` (supports `includeTransmitted`), `resolve_devtools_comment`, and `reveal_in_devtools` are enabled by default (requires Chrome 159+).
+- **Logpoints & network mocking (v1.13.0–v1.14.0)**: DevTools BreakpointManager-backed logpoints and page-scoped network mocks (including upstream mock responses, plus `abort` and `allow-origin` network mocks in v1.14.0). Also supports `--backgroundNewPages` CLI flag to keep `new_page` tabs in the background. Take a fresh snapshot or read the live tool list first — do not guess the tool names.
+- **Performance, Screencast & Memory**: `performance_start_trace`, `performance_stop_trace`, `performance_analyze_insight`, `performance_analyze_custom_track` (v1.17.0); `screencast_start` (v1.17.0 adds `browserWindow: true` on Chrome 159+; deprecated `--experimentalScreencast` flag removed); `get_heap_snapshot_duplicate_strings` supports `maxNodeIds` (v1.16.0).
+- **CLI flags (v1.15.0–v1.17.0)**: `--sessionId` (`CHROME_DEVTOOLS_SESSION_ID`), `--idleTimeout` (auto-disconnect/stop idle daemon), `--rpc-timeout`.
 
 ### Parallel execution
 

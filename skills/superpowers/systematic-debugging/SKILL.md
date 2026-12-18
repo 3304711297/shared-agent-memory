@@ -92,7 +92,7 @@ You MUST complete each phase before proceeding to the next.
 
    # Layer 2: Build script
    echo "=== Env vars in build script: ==="
-   env | grep IDENTITY || echo "IDENTITY not in environment"
+   printenv IDENTITY >/dev/null 2>&1 && echo "IDENTITY in environment" || echo "IDENTITY not in environment"
 
    # Layer 3: Signing script
    echo "=== Keychain state: ==="
@@ -228,7 +228,7 @@ If you catch yourself thinking:
 
 **ALL of these mean: STOP. Return to Phase 1.**
 
-**If 3+ fixes failed:** Question the architecture (see Phase 4.5)
+**If 3+ fixes failed:** Question the architecture (see Phase 4, step 5)
 
 ## your human partner's Signals You're Doing It Wrong
 
@@ -262,6 +262,14 @@ If you catch yourself thinking:
 | **2. Pattern** | Find working examples, compare | Identify differences |
 | **3. Hypothesis** | Form theory, test minimally | Confirmed or new hypothesis |
 | **4. Implementation** | Create test, fix, verify | Bug resolved, tests pass |
+
+## Green-but-Blind Monitors
+
+A scheduled watcher, scraper or reporter that exits 0 with "0 new items" is **not** evidence that nothing changed — it may be structurally unable to see the items. Before trusting a green monitor, compare its input window against ground truth at the source: total counts, pagination, page_size caps, per-host filters, and what the API orders the list by.
+
+Fix root cause by paginating on the source's reported `total`, and make the monitor **fail loudly** when the fetched set is smaller than that total. A monitor must never silently truncate; a silent cap looks exactly like "no updates".
+
+Real case: a Bilibili watchdog fetched collection archives with `page_num=1&page_size=30`. The API returns archives oldest-first, so when the collection grew to 42 items every new video landed on page 2 — the job printed `Newly tracked videos: 0` and exited green for weeks while 12 videos went unreported.
 
 ## When Process Reveals "No Root Cause"
 

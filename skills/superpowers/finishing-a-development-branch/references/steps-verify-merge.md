@@ -22,6 +22,30 @@ GIT_COMMON=$(cd "$(git rev-parse --git-common-dir)" 2>/dev/null && pwd -P)
 WORKTREE_PATH=$(git rev-parse --show-toplevel)
 ```
 
+If `GIT_DIR != GIT_COMMON`, list files that exist only in this worktree:
+
+```bash
+git status --porcelain -uall
+```
+
+If it prints anything, the worktree cannot be cleaned up until your human
+partner decides what happens to those files (see Step 6). Tests and the
+chosen integration can still go ahead.
+
+Superpowers' own plan workspaces and persisted brainstorm sessions ignore
+themselves, so `git status` omits them and Step 6's `git worktree remove`
+deletes them without refusing. From the top of the worktree, check for
+surviving directories there too:
+
+```bash
+find .superpowers/sdd .superpowers/brainstorm -mindepth 1 -maxdepth 1 -type d 2>/dev/null || true
+```
+
+Each printed directory (an unfinished or sibling plan workspace, or a
+persisted `--project-dir` brainstorm session) counts alongside the
+`git status` listing above and stops cleanup until your human partner
+decides (see Step 6).
+
 This determines which menu to show and how cleanup works:
 
 | State | Menu | Cleanup |
@@ -109,6 +133,11 @@ Then create the pull/merge request against <base-branch> with the forge's
 tooling — its CLI if one is available, or the creation URL most forges
 print when you push — following the repo's PR template and conventions if
 present, and report the URL to your human partner.
+
+If a plan executor's final message listed deferred minors or parked
+findings, copy those lines into the PR description under
+"Deferred items": that is where your human partner reviews, and it
+outlives the session.
 
 Keep the worktree — your human partner iterates on PR feedback there.
 

@@ -35,36 +35,48 @@ Step 2, from before that directory change.
 
 **If `GIT_DIR == GIT_COMMON`:** Normal repo, no worktree to clean up. Done.
 
-**If `WORKTREE_PATH` is under `.worktrees/` or `worktrees/`:** Superpowers
+**If `WORKTREE_PATH` is under `.worktrees/` or `worktrees/`, or under the worktree directory your instructions declare:** Superpowers
 created this worktree — we own cleanup:
+
+Run the block below only when both Step 2 checks, re-run against
+`"$WORKTREE_PATH"` (`git -C "$WORKTREE_PATH" status --porcelain -uall` and
+`find "$WORKTREE_PATH/.superpowers/sdd" "$WORKTREE_PATH/.superpowers/brainstorm" -mindepth 1 -maxdepth 1 -type d 2>/dev/null || true`),
+print nothing (`git worktree remove` deletes `.superpowers/` without
+refusing):
 
 ```bash
 git worktree remove "$WORKTREE_PATH"
 git worktree prune  # Self-healing: clean up any stale registrations
 ```
 
-**If removal is refused** (`contains modified or untracked files`): the
-worktree holds files that exist nowhere else — uncommitted plans, notes,
-or scratch work. Never `--force` on your own initiative. Show your human
-partner what is at stake and ask:
-
-```bash
-git -C "$WORKTREE_PATH" status --porcelain -uall
-```
+**If removal is refused** (`contains modified or untracked files`), or
+Step 2 listed files: the worktree holds files that exist nowhere else —
+uncommitted plans, notes, or scratch work. Stop cleanup here. Leave the
+worktree, its files, and its branch exactly as they are, and ask:
 
 ```
-Worktree removal refused — these files were never committed:
+Merged and tested. I stopped before removing the worktree, because these
+files in <path> were never committed and exist nowhere else (not in git
+history):
 
 <file list>
 
-1. Commit them to <branch> before cleanup
-2. Move them into <main repo root>
-3. Delete them (unrecoverable)
+a. Commit them to <branch>, then I remove the worktree
+b. Move them into <main repo root>, then I remove the worktree
+c. Delete them permanently
+d. Leave the worktree as it is
 
 Which?
 ```
 
-Carry out the choice, then remove the worktree.
+Act only on the choice they pick. No answer means (d), leave the
+worktree. Never pick (c), delete, for them, and never describe deleted
+files as recoverable.
+
+Directories under `.superpowers/` are local scratch and mockups, not
+branch commits — move them into `<main repo root>`, delete them, or leave
+the worktree as it is; never commit or force-add (`git add -f`) them.
+Once both Step 2 checks print nothing, remove the worktree.
 
 **Otherwise:** The host environment owns this workspace — leave it in
 place. If your platform provides a workspace-exit tool, use it.
