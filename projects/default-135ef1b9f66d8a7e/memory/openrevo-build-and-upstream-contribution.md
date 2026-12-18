@@ -1,6 +1,6 @@
 ---
 name: openrevo-build-and-upstream-contribution
-description: OpenRevo 更新与构建（必须显式拉 dev）、pnpm 版本协商实情、上游 PR #183 已合并
+description: OpenRevo 更新与构建（必须显式拉 dev）、tauri build 假脏 Cargo.toml 挡 pull、pnpm 版本协商实情、上游 PR/Issue 进展
 metadata:
   type: project
 ---
@@ -11,13 +11,18 @@ metadata:
 
 **分支口径（用户明确要求）**：上游默认分支是 `main`，但本项目开发在 **`dev`**。更新必须显式拉 dev，不能靠默认分支。
 
-## 更新 + 构建（一条命令，PowerShell）
+## 更新 + 构建（PowerShell 7）
 
 ```powershell
-cd "D:\ai coding\open-revo"; git pull --ff-only origin dev; pnpm install; pnpm tauri build --no-bundle
+cd "D:\ai coding\open-revo"
+git pull --ff-only origin dev && pnpm install && pnpm tauri build --no-bundle
 ```
 
+用 `&&` 串联，**不要用 `;`**：PowerShell 的 `;` 在 `git pull` 失败后仍会继续 `pnpm install` / `tauri build`，静默地再编一次旧提交（2026-12-18 就因此“更新”出 0.9.8，误以为没到 0.9.9）。构建前用 `git log --oneline -1`、构建后用 exe 版本（ProductVersion/FileVersion）确认。
+
 产物：`src-tauri\target\release\open-revo.exe`（单文件，**不生成安装包**；用户明确不要安装包）。
+
+**版本号 ≠ Release**：dev@8419b64（2026-12-10）的 `package.json` / `Cargo.toml` / `tauri.conf.json` 全是 0.9.9，但 GitHub v0.9.9 release 构建对应旧提交 9263b0a（`latest.json`），dev 在其后多 13 个提交，前端版本显示 `0.9.9-8419b64`。要严格对应 release 需检出 tag `v0.9.9`（本副本按约定跟 dev）。
 
 ## ⚠️ pnpm 固定版本的真相（2026-11-19 实测纠正）
 
@@ -27,6 +32,14 @@ cd "D:\ai coding\open-revo"; git pull --ff-only origin dev; pnpm install; pnpm t
 - `ERR_PNPM_BAD_PM_VERSION` 只在 **`export COREPACK_ENABLE_PROJECT_SPEC=0`** 时出现：该变量让 corepack 不再按项目切版本，于是 pnpm 12 直接运行、又因处于 corepack 下而拒绝自我切换，才硬报错。**永远不要设这个变量**——它曾被误当成"绕过版本检查"的手段，实际是制造错误的根源。
 - 另一真实但瞬时的坑：corepack 首次下载 10.32.1 可能因 IPv6 路由失败（`UND_ERR_CONNECT_TIMEOUT`，连 `2606:4700::...`），重试或 `NODE_OPTIONS=--dns-result-order=ipv4first` 即可。属网络问题，不是仓库问题，不值得向上游提 issue。
 - `pnpm install` 有时会提示“modules directory 将被删除重装，Proceed? (Y/n)”——这是 `.npmrc` 的 `node-linker=hoisted` 与现存 `node_modules` 布局不一致时的正常重建，默认 Y 就用 store 秒级重建完，不是错误。
+
+## ⚠️ tauri build 把 Cargo.toml 写成 LF → 假 M 挡住 git pull（2026-12-18 实测）
+
+- 现象：`git pull --ff-only origin dev` 报 `error: Your local changes to the following files would be overwritten by merge: src-tauri/Cargo.toml` 并 `Aborting`；但 `git diff` 为空，文件内容与 HEAD blob 完全一致，仅行尾不同（blob 是 LF 2352 字节，autocrlf 检出为 CRLF 2442 字节，构建又写回 LF 2352）。
+- 根因：`@tauri-apps/cli` 2.11.4（`package.json` 写 `^2.0.0`，lock 到 2.11.4）在 `tauri build` 时用 toml_edit 重写 `src-tauri/Cargo.toml` 注入 feature，写回固定 LF、丢掉 CRLF；上游 issue tauri-apps/tauri#8711，tauri-cli **2.12.0** 已修（PR #15993）。同源现象：`tauri-build` 每次构建重写 `src-tauri/gen/schemas/*.json` 也是 LF，同样产生假 M。
+- 本机克隆的规避（已生效，不入版本库）：`.git/info/attributes` 写 `src-tauri/Cargo.toml -text` 和 `src-tauri/gen/schemas/** -text`，并把这两处工作区文件重新检出成 LF（`git checkout --` 可能因 stat 命中不重写，需先 `rm` 再 `git checkout --`）。此后 `pnpm tauri build` 后 `git status` 仍干净、pull 不再被挡。
+- 手动应急：`git checkout -- src-tauri/Cargo.toml`（内容本来就等于 HEAD，不丢东西）再 pull。
+- 上游根治（未提 issue/PR）：把 `@tauri-apps/cli` 升到 `^2.12.0`（需改 `package.json` + `pnpm-lock.yaml`，别在这个只读副本里手改）。
 
 ## 仍然成立的坑：tauri CLI 要求 TTY
 
@@ -42,7 +55,7 @@ cd "D:\ai coding\open-revo"; git pull --ff-only origin dev; pnpm install; pnpm t
 
 ## 验证 exe 是否正常（不要只看体积）
 
-`strip = true` 会抹掉版本字符串，所以判据是 hashed 资源名：`dist/assets/index-*.js` 的文件名能在 exe 里命中即正常嵌入；缺失说明是 dev 模式空壳（`ERR_CONNECTION_REFUSED`）。0.9.8 构建命中 `index-BIQAVADb.js` + `index-DPxCmVs7.css`，旧 hash 不再出现。
+判据是 hashed 资源名：`dist/assets/index-*.js` 的文件名能在 exe 里命中即正常嵌入；缺失说明是 dev 模式空壳（`ERR_CONNECTION_REFUSED`）。0.9.9（dev@8419b64）构建命中 `index-BilzgR1g.js` + `index-DPxCmVs7.css`（0.9.8 曾是 `index-BIQAVADb.js`）；另外 exe 文件属性 ProductVersion / FileVersion 仍可读（0.9.9 已核对为 0.9.9）。
 
 ## 上游 PR 的低成本做法（本次验证过）
 
