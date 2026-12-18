@@ -39,7 +39,8 @@ git pull --ff-only origin dev && pnpm install && pnpm tauri build --no-bundle
 - 根因：`@tauri-apps/cli` 2.11.4（`package.json` 写 `^2.0.0`，lock 到 2.11.4）在 `tauri build` 时用 toml_edit 重写 `src-tauri/Cargo.toml` 注入 feature，写回固定 LF、丢掉 CRLF；上游 issue tauri-apps/tauri#8711，tauri-cli **2.12.0** 已修（PR #15993）。同源现象：`tauri-build` 每次构建重写 `src-tauri/gen/schemas/*.json` 也是 LF，同样产生假 M。
 - 本机克隆的规避（已生效，不入版本库）：`.git/info/attributes` 写 `src-tauri/Cargo.toml -text` 和 `src-tauri/gen/schemas/** -text`，并把这两处工作区文件重新检出成 LF（`git checkout --` 可能因 stat 命中不重写，需先 `rm` 再 `git checkout --`）。此后 `pnpm tauri build` 后 `git status` 仍干净、pull 不再被挡。
 - 手动应急：`git checkout -- src-tauri/Cargo.toml`（内容本来就等于 HEAD，不丢东西）再 pull。
-- 上游根治（未提 issue/PR）：把 `@tauri-apps/cli` 升到 `^2.12.0`（需改 `package.json` + `pnpm-lock.yaml`，别在这个只读副本里手改）。
+- 上游根治（已提交，2026-12-18）：**Issue #259** + **PR #260**（fork `3304711297/open-revo` 分支 `fix/windows-eol-dirty`，base `dev`）。PR 把 Tauri 全家桶升到最新（tauri 2.11.5→2.13.1、tauri-build 2.6.3→2.8.1、autostart 2.5.1→2.7.0、single-instance 2.4.4→2.5.5、CLI 2.11.4→2.13.1、api 2.11.1→2.13.0）并新增 `.gitattributes`（`src-tauri/Cargo.toml`、`src-tauri/gen/schemas/*.json` 设 `text eol=lf`）。关键点：tauri 2.13.1 依赖 `tauri-runtime-wry` 2.14.0（要求 wry 0.58 / tao 0.38），Cargo 不允许同图并存 wry 0.55 与 0.58（`links = "web_kit2"` 冲突），所以 `src/system/native_wry` 的直接依赖 wry/tao 必须一起升（0.55→0.58、0.35→0.38），实测**零源码改动**即可编译（`pnpm tauri build --no-bundle` 增量 1m11s，构建后 status 干净）。
+- 上游贡献的工程位置：从独立克隆 `D:\ai coding\GitRepos\open-revo`（origin=自己的 fork，upstream=faintonce）提交，绝不动 `D:\ai coding\open-revo` 只读构建副本。上游仓库 `src-tauri/gen/schemas/` 被 `.gitignore` 忽略但 4 个文件仍被跟踪，改动它们要用 `git add -u src-tauri/gen/schemas`（`git add <dir>` 会报 ignored）。非协作者无法给上游 issue 打标签（`AddLabelsToLabelable` 被拒）。
 
 ## 仍然成立的坑：tauri CLI 要求 TTY
 
