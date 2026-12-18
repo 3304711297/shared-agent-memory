@@ -1,7 +1,7 @@
 {
   "version": 2,
   "description": "本地能力组件清单（skill/mcp/plugin/工具核心的已装版本与上游源）。由 capability-upstream-watch 工作流每日比对远端源；本地源组件用 watch-capability.cmd 或任意 Agent 会话跑脚本比对。【维护铁律】升级或新装任何组件后，必须同步更新本清单并随共享库推 main，看门自动收口对应 Issue。",
-  "updatedAt": "2026-12-14T06:00:00Z",
+  "updatedAt": "2026-12-18T05:15:00Z",
   "components": [
     {
       "id": "chrome-devtools-mcp",
@@ -15,8 +15,8 @@
       "installed": [
         {
           "where": "Hermes config.yaml mcp_servers（钉版，含保护参数）",
-          "version": "1.14.0",
-          "note": "2026-12-02 经 `hermes config set` 将 mcp_servers.chrome-devtools.args 升至 chrome-devtools-mcp@1.14.0，保护参数 `--autoConnect` 与 `--ignore-default-chrome-arg=--disable-extensions` 原样保留；`npx -y chrome-devtools-mcp@1.14.0 --version` 实测返回 1.14.0。**孪生技能联动已核对**：1.14.0 新增 `--backgroundNewPages`、`abort`/`allow-origin` network mocks、`get_css_styles` 计算样式与 CSS 变量内联解析、`get_console_message`/`list_network_requests` 含 service workers、`take_screenshot` 透明截图；已同步更新 `mcp/chrome-devtools` 技能。"
+          "version": "1.17.0",
+          "note": "2026-12-18 经 `hermes config set` 将 mcp_servers.chrome-devtools.args 由 1.14.0 升至 chrome-devtools-mcp@1.17.0（涵盖 v1.15.0–v1.17.0），保护参数 `--autoConnect` 与 `--ignore-default-chrome-arg=--disable-extensions` 原样保留；`npx -y chrome-devtools-mcp@1.17.0 --version` 实测返回 1.17.0。**孪生技能联动已核对**：`mcp/chrome-devtools/SKILL.md` 已同步更新 `--sessionId` / `--idleTimeout` / `--rpc-timeout` / `--backgroundNewPages`、`open_devtools` / `get_devtools_comments` / `resolve_devtools_comment` / `reveal_in_devtools`（默认启用，Chrome 159+）、`performance_analyze_custom_track`（v1.17.0）、`screencast_start` 的 `browserWindow: true`（移除已废弃 `--experimentalScreencast`）与移除 `take_snapshot` `selector` 参数说明。"
         }
       ],
       "associatedSkills": [
@@ -35,9 +35,9 @@
       "installed": [
         {
           "where": "Hermes skills/superpowers/ 技能库（已固化为原生技能并按 Astra 标准路由化）",
-          "version": "v7.0.2",
-          "sha": "c62ffea8267a70de07583e153544d355b6748a56",
-          "note": "2026-11-04 升级至 v7.0.2（tag commit c62ffea8267a70de07583e153544d355b6748a56，v7.0.1+v7.0.2 共 3 个提交）：按 v7.0.0→v7.0.2 的**发布增量**同步 5 项技能——brainstorming 全量重构（+153/-62）、executing-plans 瘦身（正文移出 56 行，脚本 task-start/task-done 更新）、subagent-driven-development 把内联流程拆为 8 个 references/ 与 sdd-repo 脚本、writing-skills 把 5 份根级参考迁入 references/ 并新增 bulletproofing/discovery/flowcharts、diagnosing-superpowers 模板微调。**同步方式**：以 tag 树覆盖技能目录后逐一恢复本地中文 description（三-way 校验结果：5 项与上游 v7.0.2 的差异均只剩 description 一行），本地 Astra 路由化与中文强触发词不变量全部保留。drift 报告中其余「上游大幅改写」条目属 HEAD 未发布改动，按「只跟随 tag 发布」纪律不跟。"
+          "version": "v7.1.0",
+          "sha": "522986dabe61efd8bee711a6ffe30df679cf6195",
+          "note": "2026-12-18 升级至 v7.1.0（tag commit 522986dabe61efd8bee711a6ffe30df679cf6195，compare v7.0.2...v7.1.0）：① 全量同步 brainstorming（含 visual-companion/helper/frame-template/start-server）、diagnosing-superpowers（prompts/references/templates）、executing-plans（含 scripts）、requesting-code-review、subagent-driven-development（含新增 references/branch-guard.md 与 final-review/scripts/implementer-prompt）、writing-plans、writing-skills（含 references/renderer）与 systematic-debugging（同步 Phase 4, step 5 引文与 condition-based-waiting/defense-in-depth）并完整保留各自本地中文强触发 description 与增强章节；② 将 finishing-a-development-branch（未提交文件及 .superpowers/{sdd,brainstorm} 保护与 Option 2 Deferred items）与 using-git-worktrees（Step 1a <START_HEAD> ff-only 护栏、declared worktree dir、poetry.lock 检测与多仓对照行）增量精确合入本地 Astra 路由与 references/；③ 核对 using-superpowers/references/hermes-tools.md：上游 superpowers: 命名空间与简写参数与本仓原生 skills/ 安装态及 Hermes 真实工具签名不符，保留本地精准签名。"
         }
       ],
       "associatedSkills": [
@@ -56,8 +56,8 @@
       "installed": [
         {
           "where": "便携版布局（<tools>/gh/bin/gh.exe；gh auth 走 keyring）",
-          "version": "2.106.0",
-          "note": "2026-12-02 升级至 2.106.0：从 cli/cli 的 gh_2.106.0_windows_amd64.zip 解包覆盖 bin/gh.exe；`gh --version` 复核 2.106.0，`gh auth status` 复核 keyring 登录、账号与 scopes 均未受影响。"
+          "version": "2.108.0",
+          "note": "2026-12-18 升级至 2.108.0（经 v2.107.0）：从 cli/cli Release v2.108.0 下载 gh_2.108.0_windows_amd64.zip 并核验 gh_2.108.0_checksums.txt SHA-256（fbf16c540c4c167fd0b55da15e52cd62ee47a36bdb54e3092583699eff301ef7），解包覆盖 <tools>/gh/bin/gh.exe（旧版已隔离归档）；`gh --version` 实测 `gh version 2.108.0 (2026-12-16)`，`gh auth status` 复核 keyring 登录、账号与 scopes（gist, read:org, repo, workflow）正常。"
         }
       ]
     },
@@ -139,10 +139,10 @@
       ],
       "installed": [
         {
-          "where": "Hermes skills/（6 项）【ZCode 副本已随 ZCode 拆除移除，2026-09-09】",
-          "version": "5.3.3",
-          "sha": "7801d061243d7b753bad0e0b3c057cd250b11755",
-          "note": "2026-11-04 版本推进至 5.3.3（tag commit 7801d061243d7b753bad0e0b3c057cd250b11755）：逐文件比对 v5.3.2→v5.3.3，**skills/ 目录零改动**（13 个提交全部落在 hooks/band、plugin 清单与测试），故本地 6 项技能内容无需变更，仅台账版本对齐。其中 5a5a605 给 Windows 慢启动的 hook 提到 15s 超时、5117d0e 给 codebase map 3s，属插件 hook 层，与本仓技能无关。"
+          "where": "Hermes skills/（7 项）【ZCode 副本已随 ZCode 拆除移除，2026-09-09】",
+          "version": "5.4.0",
+          "sha": "4b36f09c2754e7663f93afe1ee8b79b684e59356",
+          "note": "2026-12-18 升级至 5.4.0（tag commit 4b36f09c2754e7663f93afe1ee8b79b684e59356，compare v5.3.3...v5.4.0）：**孪生技能联动已核对**——① `ponytail-review` 同步新增极限边界值审查规则（在上下界外各取样并对照代码自身逻辑而非只测单据示例）；② 新增 `ponytail-task-to-pr` 经五步 SOP 与六项安全红线审核（含 `disable-model-invocation: true`、推送/建 PR/发评前须用户放行、禁 force-push、适配 Hermes `delegate_task` 与 `skill_view`）准入为第 7 项技能 `software-development/ponytail-task-to-pr`（`skills-provenance.json` 总数 130→131）；③ `ponytail-help` 同步补充 `ponytail-task-to-pr` 目录项；④ `sendNames` 默认值与 Windows hook 测试属上游插件层，与本地静态技能包无关。"
         }
       ],
       "associatedSkills": [
@@ -151,7 +151,8 @@
         "software-development/ponytail-debt",
         "software-development/ponytail-gain",
         "software-development/ponytail-help",
-        "software-development/ponytail-review"
+        "software-development/ponytail-review",
+        "software-development/ponytail-task-to-pr"
       ]
     },
     {
@@ -256,9 +257,9 @@
       ],
       "installed": [
         {
-          "where": "%USERPROFILE%/.local/bin/bsk.exe 与 <tools>/bsk/bsk.exe 两处副本",
-          "version": "0.6.0",
-          "note": "2026-12-02 升级至 0.6.0（上游 tag cli-v0.6.0，bsk-v0.6.0-x86_64-pc-windows-msvc.zip）：解包覆盖 %USERPROFILE%/.local/bin/bsk.exe，`bsk --version` 实测 0.6.0。**孪生技能联动已核对**：compare cli-v0.5.0...cli-v0.6.0 下 `crates/bsk-cli/skill` 无文件变更；已在 `web/browser-skill/SKILL.md` 补充 `bsk open --wait-until`、协议 `2.0`（需 CLI 与扩展同版）及 `BSK_SESSION_IDLE`/`BSK_DAEMON_IDLE` 说明。"
+          "where": "%USERPROFILE%/.local/bin/bsk.exe（<tools>/bsk 不存在）",
+          "version": "0.7.0",
+          "note": "2026-12-18 升级至 0.7.0（上游 tag cli-v0.7.0）：核对 Edge 扩展 BrowserSkill（%LOCALAPPDATA%/Microsoft/Edge/...）已为 0.7.0；下载 bsk-v0.7.0-x86_64-pc-windows-msvc.zip（SHA-256 5ca15c72e9bd797e2e548a25bbe3ff475cadc4a6eaee46a0eb5360bfc961c249）解包覆盖 %USERPROFILE%/.local/bin/bsk.exe（0.6.0 已隔离归档），`bsk --version` 实测 `bsk 0.7.0`。**孪生技能联动已核对**：compare cli-v0.6.0...cli-v0.7.0 下 `crates/bsk-cli/skill` 变更已全量同步至 `web/browser-skill/`——覆盖 `references/{debugging,help-and-recovery,interaction-details,step-and-cache}.md`（补入 `--no-popup-tracking`、Firefox `--trusted` BiDi、`--compact` delta 增量同步与新错误码），更新 `SKILL.md` 与 `.bsk-source` 哈希，保留中文强触发 description 与 Edge 借用确认不变式。"
         }
       ],
       "associatedSkills": [

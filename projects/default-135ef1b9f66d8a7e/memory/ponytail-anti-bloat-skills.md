@@ -37,6 +37,14 @@ metadata:
 - 本地保留的差异只是两类既定定制，均**不可被上游覆盖**：① frontmatter `description` 中文强触发词（6 项中 4 项仅此项不同）；② `ponytail` 正文的 `## Sub-skills` 速查表、`ponytail-audit` 正文对 tag 词表的去重引用（本地为控 token 主动瘦身，上游是重复展开）。
 - 处置：仅回写清单 `installed.version`=4.10.0、`sha`=tag 提交 `1d95ff7`，并注明 skills 子树未变。**本机继续只用 skills、不装常驻 plugin**——4.10.0 的 hooks/Cursor/Grok 能力对本机（Hermes 单端 + 按需 Skill）无收益。
 
+## v5.4.0 跟进结论（2026-12-18，Issue #34）
+
+升级至 v5.4.0（tag commit `4b36f09c2754e7663f93afe1ee8b79b684e59356`），`skills/` 子树产生实质更新：
+- `ponytail-review`：在边界值排查条目新增上下界试值与对照代码自身逻辑而非仅测单据示例的要求，已同步合入本地 `software-development/ponytail-review/SKILL.md`；
+- `ponytail-task-to-pr`：新增 `/ponytail-task-to-pr`（工作树/分支 → 提 PR → 多轮独立 `ponytail-review` + GraphQL `reviewThreads` 回复与 `resolveReviewThread` 闭环），经五步 SOP 与六项安全扫描后适配 Hermes（`delegate_task` + `skill_view("ponytail-review")` + 保留 `disable-model-invocation: true` 与人工放行门禁），准入为第 7 项技能 `software-development/ponytail-task-to-pr`（`skills-provenance.json` 130→131）；
+- `ponytail-help`：同步补入 `ponytail-task-to-pr` 条目与 `all seven` 说明；
+- 仍坚持「收其技法、不装常驻 plugin」原则，插件 `sendNames` 默认值与 Windows hook 改动不纳入。
+
 **This round's why:** 4.10.0 是适配器与 hooks 的发版，与「收其技法」的落地方式无关；误按版本号全量覆盖反而会冲掉本地中文触发词与正文瘦身成果。
 
 **This round's how:** 下次 ponytail 报更新时，先跑 `git rev-parse <旧tag>:skills <新tag>:skills` 比 tree hash——相同则直接回写基线收口，不同再逐技能用 `check_skill_drift.py` 的方向判定决定是否并入。
