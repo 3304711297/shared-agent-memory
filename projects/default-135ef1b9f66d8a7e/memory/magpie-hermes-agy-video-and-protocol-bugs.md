@@ -1,0 +1,42 @@
+---
+name: magpie-hermes-agy-video-and-protocol-bugs
+description: 2026-12-20 verified root causes and zero-config workaround for Hermes video_analyze 400 and Magpie OpenAI relay 400 on agy-cli
+metadata:
+  type: reference
+---
+
+# Magpie + Hermes + `agy-cli` Video & Protocol Bugs (2026-12-20)
+
+Verified on local Magpie `0.1.6879` / `0.1.6882` (`127.0.0.1:3425`) + `@magpie-community/opencode-agy-cli-auth 0.1.272` + Hermes `main` (Windows 11).
+
+## Attribution Summary
+
+Neither failure is a bug in the `agy-cli` plugin itself:
+
+| Symptom | Error | Root Cause Owner |
+|---|---|---|
+| `video_analyze` fails on both remote URL and local MP4 under `magpie-anthropic` | `HTTP 400: agy bridge: a content block of type "video_url" is not supported` | **Hermes** (missing `video_url` → `video` conversion on `magpie-anthropic`) |
+| Switching Hermes main session to `providers.magpie` (`chat_completions`) fails on turn 1 | `HTTP 400: agy bridge: a tool without a valid name is not supported` | **Magpie routing** (3 calls logged `ep: "/v1/chat/completions"` with no `→ /v1/messages`, relaying Chat-shaped `tools[].function.name` untranslated to Anthropic-only `agy-cli`); plugin is only an indirect trigger |
+
+## 1. Native Video Support & Hermes `video_analyze` Bug
+
+- **Plugin fact**: Since `@magpie-community/opencode-agy-cli-auth 0.1.155` (`magpie-community/plugins#1612`), `agy-cli` **natively supports video, audio, and PDF** for `gemini-*` models. It writes inline base64 attachments to `<session>/attachments/<sha256>.<ext>` and temporarily enables `view_file`/`read_file` so Gemini sees frames and hears audio natively.
+- **Earlier misdiagnosis corrected**: Previous 2026-12-02 notes assumed `magpie-agy-bridge` rejected video and forced `ffmpeg` `2x2` contact sheets. That was wrong for `0.1.155+`.
+- **Exact Hermes defect chain** (related upstream `NousResearch/hermes-agent#72275`):
+  1. `tools/vision_tools.py:788-791` hardcodes OpenAI `type: "video_url"`.
+  2. `agent/auxiliary_client.py:6221-6237` `_is_anthropic_compat_endpoint` only matches `minimax*` or URLs containing `/anthropic`, skipping `magpie-anthropic` (`http://127.0.0.1:3425`), so `_convert_openai_images_to_anthropic` (which already maps `video_url` → `video`) never runs.
+  3. `agent/anthropic_message_convert.py:187-203` `_convert_content_part_to_anthropic` falls through to `else: block = dict(part)` and forwards raw `video_url` to `/v1/messages`.
+- **Zero-config verified workaround** (tested with 3s red→blue + 440Hz tone MP4; both returned HTTP 200 identifying colors and audio tone):
+  - Preferred: `POST http://127.0.0.1:3425/v1/messages` (address from `%USERPROFILE%\.config\magpie\gateway.json`, key from `%LOCALAPPDATA%\hermes\config.yaml`, bypass system proxy via `ProxyHandler({})`) with Anthropic `{"type": "video", "source": {"type": "base64", "media_type": "video/mp4", "data": "<b64>"}}`.
+  - Equivalent: `POST http://127.0.0.1:3425/v1/chat/completions` with OpenAI `{"type": "video_url", "video_url": {"url": "data:video/mp4;base64,<b64>"}}` (Magpie converts it to `video`).
+  - Fall back to `ffmpeg` `2x2` contact sheets + `vision_analyze` (+ on-demand Whisper) only for non-Gemini models, 413 size limits, or endpoint failures.
+  - Note: patching Hermes source locally is fragile because `hermes update` overwrites local edits.
+
+## 2. Why Not to Switch Hermes Main Session to `providers.magpie` (OpenAI)
+
+- Magpie's `internal/agent/hermes.go` intentionally splits Hermes into `providers.magpie` (`chat_completions`) and `providers.magpie-anthropic` (`anthropic_messages`) and pins Anthropic-native models (`agy-cli/gemini-*`) under `magpie-anthropic` — re-syncing `config.yaml` back on sync (observed live via `applied.json`).
+- Because `agy-cli` also lists `gemini-3.1-flash-image` with `npm: "@ai-sdk/openai-compatible"`, Magpie's provider-level protocol set includes both `chat` and `anthropic` (same seam as `yetone/magpie#7889` and `#7908`).
+- In live logs (`usage.jsonl`), 3 Hermes calls on `chat_completions` (`13:47:25`, `13:47:42`, `13:50:38`) logged `ep: "/v1/chat/completions"` (no `→ /v1/messages`) and failed in 12–23ms with `agy bridge: a tool without a valid name is not supported` (`index.mjs:10494`, expects top-level `tool.name`). After `settings.json` / `applied.json` updated at `13:52:02`–`13:52:07`, the same cached session's next `/v1/chat/completions` call (same 19 tools, `xhigh`, `stream: true`) logged `ep: "/v1/chat/completions → /v1/messages"` with no 400, and synthetic probes with valid OpenAI tools (including `tool_search`, `strict`, `cache_control`, 19 tools, 90KB payload) all returned HTTP 200.
+- **Unverified detail**: Magpie does not persist raw inbound request bodies or the exact `relay` branch evaluation, so the exact transient trigger that disabled translation for those 3 calls before `13:52:02` was not directly observed.
+
+[[agentic-video-distill-cpa-route]] [[youshouldknow-bilibili-watch-ci]] [[magpie-auto-group-hermes-model-picker]]

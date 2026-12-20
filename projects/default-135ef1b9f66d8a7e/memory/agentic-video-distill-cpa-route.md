@@ -15,11 +15,11 @@ metadata:
 
 ## 三条路线与失效模式
 
-> **2026-12-02 规范更新**：主力反代已切换为 **magpie Antigravity 插件**（不固定具体模型），统一走当前插件链路处理视频（若 `magpie-agy-bridge` 对 `video_url` 报 HTTP 400 不支持，则直接用 `ffmpeg` 抽 `2x2` 接触表走 `vision_analyze` + 按需 Whisper）；Google AI Studio 直连（`distill.py`）已彻底删除停用。`cpa` 路线仅保留作历史备用方案。
+> **2026-12-20 实测更新**：`agy-cli` 插件（`0.1.155+`）**已原生支持 Gemini 音视频/PDF**；Hermes 的 `video_analyze` 报 `video_url is not supported` 是 Hermes 漏做协议转换（非插件限制，详见 [[magpie-hermes-agy-video-and-protocol-bugs]]）。现行首选改为直接 `POST <magpie>/v1/messages` 传 Anthropic `type: "video"` base64（或 `/v1/chat/completions` 传 `video_url`），仅在非 Gemini/超限/失败时回退 `ffmpeg` 抽 `2x2` 接触表 + `vision_analyze`（按需 Whisper）；勿为绕开该 bug 把 Hermes 主会话强切到 `providers.magpie`（OpenAI）。Google AI Studio 直连（`distill.py`）已彻底删除停用。`cpa` 路线仅保留作历史备用方案。
 
 | 优先级 | 路线 | 状态 |
 |---|---|---|
-| ① | 当前会话插件链路（`video_analyze` 或 `ffmpeg` 接触表 + `vision_analyze`） | **现行默认首选** |
+| ① | 直调本机 Magpie `/v1/messages` 原生视听（失败回退 `ffmpeg` 接触表 + `vision_analyze`） | **现行默认首选** |
 | ② | **cpa 端点工具集路线**（历史备用） | 仅特殊场景备用 |
 
 **低分辨率画面最大的风险是幻觉，不是看不清**：`gemini-3-flash-preview` 分析一段 1318x120 的界面横条时，
