@@ -32,6 +32,8 @@ Neither failure is a bug in the `agy-cli` plugin itself:
   - Fall back to `ffmpeg` `2x2` contact sheets + `vision_analyze` (+ on-demand Whisper) only for non-Gemini models, 413 size limits, or endpoint failures.
   - Note: patching Hermes source locally is fragile because `hermes update` overwrites local edits.
 
+- **Preferred default resolution (2026-12-20)**: Always request **`1080P` (`qn=80`)** on Bilibili by default (never silently default to `360P` `qn=16`). Without login cookies, Bilibili HTML5 caps `qn=80` at `720P` (`qn=64`, `1280×720`) and Wbi DASH caps even lower (`480P`/`360P`) — always report the actual resolution returned and never read browser cookies or run `bili login` without explicit user consent. Only compress/downscale when exceeding the endpoint's hard payload limit.
+
 ## 2. Why Not to Switch Hermes Main Session to `providers.magpie` (OpenAI)
 
 - Magpie's `internal/agent/hermes.go` intentionally splits Hermes into `providers.magpie` (`chat_completions`) and `providers.magpie-anthropic` (`anthropic_messages`) and pins Anthropic-native models (`agy-cli/gemini-*`) under `magpie-anthropic` — re-syncing `config.yaml` back on sync (observed live via `applied.json`).
