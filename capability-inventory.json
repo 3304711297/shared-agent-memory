@@ -1,7 +1,7 @@
 {
   "version": 2,
   "description": "本地能力组件清单（skill/mcp/plugin/工具核心的已装版本与上游源）。由 capability-upstream-watch 工作流每日比对远端源；本地源组件用 watch-capability.cmd 或任意 Agent 会话跑脚本比对。【维护铁律】升级或新装任何组件后，必须同步更新本清单并随共享库推 main，看门自动收口对应 Issue。",
-  "updatedAt": "2026-12-18T05:15:00Z",
+  "updatedAt": "2026-12-20T04:34:00Z",
   "components": [
     {
       "id": "chrome-devtools-mcp",
@@ -258,8 +258,8 @@
       "installed": [
         {
           "where": "%USERPROFILE%/.local/bin/bsk.exe（<tools>/bsk 不存在）",
-          "version": "0.7.0",
-          "note": "2026-12-18 升级至 0.7.0（上游 tag cli-v0.7.0）：核对 Edge 扩展 BrowserSkill（%LOCALAPPDATA%/Microsoft/Edge/...）已为 0.7.0；下载 bsk-v0.7.0-x86_64-pc-windows-msvc.zip（SHA-256 5ca15c72e9bd797e2e548a25bbe3ff475cadc4a6eaee46a0eb5360bfc961c249）解包覆盖 %USERPROFILE%/.local/bin/bsk.exe（0.6.0 已隔离归档），`bsk --version` 实测 `bsk 0.7.0`。**孪生技能联动已核对**：compare cli-v0.6.0...cli-v0.7.0 下 `crates/bsk-cli/skill` 变更已全量同步至 `web/browser-skill/`——覆盖 `references/{debugging,help-and-recovery,interaction-details,step-and-cache}.md`（补入 `--no-popup-tracking`、Firefox `--trusted` BiDi、`--compact` delta 增量同步与新错误码），更新 `SKILL.md` 与 `.bsk-source` 哈希，保留中文强触发 description 与 Edge 借用确认不变式。"
+          "version": "0.7.1",
+          "note": "2026-12-20 升级至 0.7.1（上游 tag cli-v0.7.1）：核对 Edge 扩展 BrowserSkill（%LOCALAPPDATA%/Microsoft/Edge/...）已为 0.7.1；下载 bsk-v0.7.1-x86_64-pc-windows-msvc.zip（SHA-256 d03b674b8051bf9fb20419030600d53dbf1efa46ea4bdbf2291e44b6c53ec7a2，解包 bsk.exe SHA-256 6db3d3853fda1bd6520ebb81e04655d66e6964a96be49dc10116c7decc4e720e）覆盖 %USERPROFILE%/.local/bin/bsk.exe（0.7.0 已隔离归档至 D:/ai runtime/_quarantine/bsk_0.7.0.exe），`bsk --version` 实测 `bsk 0.7.1`，`bsk status`/`bsk doctor` 实测 protocol 2.1 且 Edge 扩展 0.7.1 已连接兼容。**孪生技能联动已核对**：compare cli-v0.7.0...cli-v0.7.1 下 `crates/bsk-cli/skill` 变更已全量同步至 `web/browser-skill/`——升级 `SKILL.md` 为 `## CLI` 紧凑速查并更新 v0.7.1 说明（默认 `--compact` 与 `@vom-diff 1` 增量 diff、`bsk sync --find` / `--start-line` / `--save-full`、`bsk plan` 批处理链、诊断输出上限、`--daemon-idle never` / `BSK_DAEMON_IDLE=never`），同步 `references/` 下 4 项本版变更（`debugging.md`、`environment.md`、`extraction.md`、`step-and-cache.md`）并补齐 5 项历史协议 2.0/MCP 滞后文件（`cooperation.md`、`files.md`、`native-dialogs.md`、`tabs-and-profiles.md`、`video.md`）至 cli-v0.7.1，刷新 `.bsk-source` 14 文件 SHA-256 哈希，保留中文强触发 description 与 Edge 借用确认不变式。"
         }
       ],
       "associatedSkills": [
