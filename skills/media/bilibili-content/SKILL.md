@@ -38,9 +38,11 @@ title = data["title"]
 desc = data["desc"]
 ```
 
-### 2. Fast Path: Check Subtitles
+### 2. Subtitle Probing Rule (Only When Audio ≠ Subtitles)
 
-Probe if official or community subtitles exist:
+**Rule (2026-12-20)**: When the active model natively supports audio/video input (e.g. Magpie `agy-cli` `gemini-*`, whose catalog declares `inputs: ["text", "image", "video", "audio", "pdf"]`), **SKIP subtitle probing (`x/player/v2`) and Whisper**.
+
+**The ONLY exception for extracting subtitles**: when **audio and subtitles do not correspond** (e.g. a silent/BGM-only video whose subtitle track actually explains the video content). Outside that case (or a pure-vision fallback with no audio support), do NOT probe or extract subtitles:
 
 ```python
 sub_url = f"https://api.bilibili.com/x/player/v2?bvid={bvid}&cid={cid}"
@@ -50,26 +52,27 @@ with urllib.request.urlopen(req, timeout=10) as resp:
 subtitles = sdata.get("data", {}).get("subtitle", {}).get("subtitles", [])
 ```
 
-If subtitles exist, fetch the JSON subtitle URL directly, format timestamps and dialogue, and analyze text directly without downloading video.
+Only in those exception cases (audio ≠ subtitles, or pure-vision fallback without audio), if subtitles exist, fetch the JSON subtitle URL directly, format timestamps and dialogue, and analyze text directly without downloading video.
 
-### 3. Multimodal Path: Stream Extraction & `video_analyze`
+### 3. Multimodal Path: Stream Extraction & Direct Magpie `/v1/messages`
 
-If subtitles are disabled or missing, extract a lightweight video stream for multimodal model inspection:
+By default when the active model supports audio/video input (or when subtitles are disabled/missing on non-audio models), extract a 720P MP4 stream for multimodal model inspection:
 
-1. **Fast HTML5 Stream (Zero-Signing, Preferred)**:
-   Query the HTML5 endpoint directly without Wbi signing complexity:
+1. **Fast HTML5 Stream (Zero-Signing, Default `qn=64` / 720P)**:
+   Query the HTML5 endpoint requesting `qn=64` (720P, the highest unsigned stream) by default — **never default to `qn=16` (360P)**:
    ```python
-   play_url = f"https://api.bilibili.com/x/player/playurl?bvid={bvid}&cid={cid}&qn=16&platform=html5&high_quality=1"
+   play_url = f"https://api.bilibili.com/x/player/playurl?bvid={bvid}&cid={cid}&qn=64&platform=html5&high_quality=1"
    req = urllib.request.Request(play_url, headers=headers)
    with urllib.request.urlopen(req, timeout=10) as resp:
        pdata = json.loads(resp.read().decode("utf-8"))
        if pdata.get("code") == 0:
+           actual_qn = pdata["data"].get("quality")
            durl = pdata["data"]["durl"][0]["url"]
    ```
-   `qn=16` yields 360p mp4 (typically 5~15MB for 10-minute videos), ready to download directly without container remuxing.
+   `qn=64` yields `1280×720` MP4 directly without login cookies (only ~6–15 MB for ~5-minute videos). Always record the actual `quality` returned. If the user explicitly asks for `1080P` (`qn=80`), ask for a logged-in source or local file — **do NOT silently read browser cookies or run `bili login` without explicit user consent**.
 
 2. **Fallback Wbi Signing**:
-   If the HTML5 endpoint returns non-zero, fall back to Wbi signing: fetch `img_url` and `sub_url` from `https://api.bilibili.com/x/web-interface/nav`, combine keys using the 32-char mixin table, and query `https://api.bilibili.com/x/player/wbi/playurl?bvid={bvid}&cid={cid}&qn=16&...`.
+   If the HTML5 endpoint returns non-zero, fall back to Wbi signing: fetch `img_url` and `sub_url` from `https://api.bilibili.com/x/web-interface/nav`, combine keys using the 32-char mixin table, and query `https://api.bilibili.com/x/player/wbi/playurl?bvid={bvid}&cid={cid}&qn=64&...`. (Note: unsigned Wbi DASH may cap video tracks lower than HTML5 — e.g. 480P vs HTML5 720P — verify returned track heights before downloading.)
 
 3. **Stream Download with Referer**:
    ```python
@@ -78,12 +81,12 @@ If subtitles are disabled or missing, extract a lightweight video stream for mul
        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
        "Referer": "https://www.bilibili.com"
    })
-   # Save to scratch folder, e.g. $LOCALAPPDATA/Temp/bili_temp.mp4
+   # Save to scratch folder labeled with BVID, e.g. %LOCALAPPDATA%\hermes\cache\scratch\<BVID>_720p.mp4
    ```
 
-4. **Multimodal Analysis & Native Audiovisual Understanding (当前会话优先 · 原生视听一体)**:
-   - **优先当前会话直接分析**：统一走 magpie 当前 Antigravity 插件链路（不固定具体模型），严禁唤起外部 Google AI Studio API 或子脚本。在当前会话优先使用 `video_analyze(video_url="C:/.../bili_temp.mp4", question="...")`；若 `magpie-agy-bridge` 拒绝 `video_url`（HTTP 400），立即改用 `ffmpeg` 抽 `2x2` 接触表（`fps=1/12,scale=960:-1,tile=2x2`）并通过 `vision_analyze` 逐批读取画面与内嵌字幕；
-   - **Whisper 按需辅助（拒绝盲目二次分析）**：当当前模型原生具备视频与音频理解能力时，严禁机械重复执行“ffmpeg 抽音频 + Whisper 二次转录”，避免在无 Whisper 环境报错或浪费翻倍的算力与 Token。仅在降级至纯视觉抽帧接触表（`vision_analyze` 路线，无音频流）或遇生僻专有名词严重存疑时，才按需提取音频运行本地 Whisper 做文字辅助核对；
+4. **Multimodal Analysis & Native Audiovisual Understanding (本机 Magpie `agy-cli` 原生视听优先)**:
+   - **零改动直调 Magpie 网关（2026-12-20 实测修订）**：`agy-cli` 插件（`0.1.155+`）已原生支持 Gemini 音视频；Hermes 的 `video_analyze` 在 `magpie-anthropic` 下报 `video_url is not supported` 属 **Hermes 协议转换漏网**（非插件不支持）。因此**勿直调 `video_analyze`，也勿为绕开该 bug 把主会话强切到 `providers.magpie`（OpenAI）**（Magpie 会改回且曾触发原样透传 400 `tool without a valid name`）。改按 `agentic-video-distill` 片段用 Python 直连 `POST http://<magpie_addr>/v1/messages` 传 Anthropic `type: "video"` base64（或 `/v1/chat/completions` 传 `video_url`），一轮完成画面+音频提取；**对 >2 分钟视频，按 60–65s（5s 重叠）每窗独立发一次 `/v1/messages` 请求**，在提示词中显式要求 `read_file` 使用 `VideoOptions(StartTime=..., EndTime=..., FPS=1, ContentLayers=['frames','audio'], MediaResolution='medium')`，可避开 `agy 1.6.1` 在长片/未限定时间窗下报的 `INVALID_ARGUMENT (code 400)` 与多窗堆积卡顿（`#2094`）。仅在非 Gemini、413 超体积或分段仍失败时，回退 `ffmpeg` 抽 `2x2` 接触表（`fps=1/12,scale=960:-1,tile=2x2`）并用 `vision_analyze` 逐批读取；
+   - **Skip Subtitle Extraction & Whisper When Audio Is Supported (2026-12-20)**: When the model natively accepts video+audio input (e.g. Magpie `agy-cli` `gemini-*`), **skip BOTH Bilibili subtitle API probing and `ffmpeg` WAV + Whisper transcription**. **Only extract subtitles when audio and subtitles do not correspond** (e.g. silent/BGM-only video with explanatory subtitles); only run Whisper when falling back to pure-vision frame sheets (`vision_analyze`, no audio stream) or verifying an ambiguous obscure term;
    - **备选云端降级**：仅在当前主模型不支持视频输入（报“视频内容已被过滤”）或用户明确指定云端时，才调用 `agentic-video-distill` 的 cpa / OpenRouter 脚本。
 
 5. **Mandatory Immediate Cleanup**:
@@ -91,7 +94,7 @@ If subtitles are disabled or missing, extract a lightweight video stream for mul
 
 ### 4. Subtitle-less video via frame sheets (`vision_analyze` fallback)
 
-When `video_analyze` is quota-blocked or unavailable, do NOT hand-roll whisper/ffmpeg-per-frame loops. Build a **contact sheet** and read it with `vision_analyze`:
+When direct Magpie `/v1/messages` is unavailable, non-Gemini, 413-blocked, or fails even after 60–65s `VideoOptions` windowing, do NOT hand-roll whisper/ffmpeg-per-frame loops. Build a **contact sheet** and read it with `vision_analyze`:
 
 ```bash
 # 3 sheets of 12 frames each (4x3 tile) covering a ~9 min video
@@ -123,14 +126,14 @@ bili video BV1BMtU6uEc6 --yaml              # no-login details (non-TTY defaults
 bili status --yaml                          # auth check; expect not_authenticated
 ```
 
-Rules: `--subtitle` and feed/favorites require login — do NOT attempt; fall through to the subtitle probe (§2) and multimodal chain (§3–4) instead. NEVER run `bili login` (QR login touches login state — ask the user first). Same ≥2 s pacing for bulk queries.
+Rules: `--subtitle` and feed/favorites require login — do NOT attempt; fall through to the multimodal chain (§3–4; probe §2 only when audio ≠ subtitles). NEVER run `bili login` (QR login touches login state — ask the user first). Same ≥2 s pacing for bulk queries.
 
 ## Pitfalls & Guidelines
 
 - **Anti-Scraping 412**: Direct `urllib` or `curl` on the HTML video page will trigger HTTP 412 (Precondition Failed). Always use the JSON API endpoints (`api.bilibili.com/x/web-interface/view` and HTML5/Wbi playurl).
 - **CDN 403 Forbidden**: Bilibili media CDNs (`upos-sz-*`) reject requests missing the `Referer: https://www.bilibili.com` header.
-- **File Size Bounding**: Multimodal video models degrade or reject files above 50MB. Never request high quality (`qn=80/64`) without user explicit ask; always default to `qn=16` (360p) for analysis.
+- **Default Quality 720P (`qn=64`) & Size Bounding**: Always request `qn=64` (720P, `1280×720` — the highest unsigned Bilibili HTML5 stream) by default so BIOS menus, timings, and UI text stay legible — never silently default to `qn=16` (360P). For `1080P` (`qn=80`), ask for a logged-in/local source and never extract browser cookies or run `bili login` without explicit user consent. Only compress/downscale when the downloaded file exceeds the upstream endpoint's hard payload limit (`~12.5 MB` raw for 16 MiB base64 endpoints; `agy 1.6.1` enforces a `24 MiB / 25,165,824 B` per-request inline media limit, keep raw `≤ 18 MB`) and report it explicitly.
 - **Cross-Platform Scratch Path**: On Windows, never save temporary streams to bare `/tmp/...` paths. Native multimodal analyzers cannot resolve MSYS virtual paths. Always construct absolute native paths using `os.environ.get("LOCALAPPDATA") + "/Temp/..."` or `tempfile.gettempdir()`.
-- **Zero-Remux Direct MP4**: Streams fetched from the HTML5 endpoint (`platform=html5&qn=16`) are standard MP4 containers ready for consumption; do not run unnecessary `ffmpeg` remuxing passes unless the stream is corrupted.
+- **Zero-Remux Direct MP4**: Streams fetched from the HTML5 endpoint (`platform=html5&high_quality=1&qn=64`) are standard MP4 containers ready for consumption; do not run unnecessary `ffmpeg` remuxing passes unless the stream is corrupted.
 - **Structured Multimodal Prompts**: For technical, tutorial, or news videos without subtitles, avoid vague prompts like "summarize the video". Explicitly ask for: 1. Core event/phenomenon; 2. Root technical cause or architecture; 3. Exact parameters, commands, or registry paths; 4. Limitations and actionable steps. This forces the model to extract high-density factual evidence.
 - **Windows 系统代理与 10054 报错**: 在配置了全局本地代理（如 127.0.0.1:3067）的 Windows 环境下，Python urllib.request.urlopen 默认探测并走系统代理，请求 api.bilibili.com 易偶发 WinError 10054 连接重置。调用时应显式构建空代理处理器 `opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))` 直连 B 站 API。
