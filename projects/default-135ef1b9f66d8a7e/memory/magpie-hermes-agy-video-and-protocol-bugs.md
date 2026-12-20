@@ -43,4 +43,13 @@ Neither failure is a bug in the `agy-cli` plugin itself:
 - In live logs (`usage.jsonl`), 3 Hermes calls on `chat_completions` (`13:47:25`, `13:47:42`, `13:50:38`) logged `ep: "/v1/chat/completions"` (no `→ /v1/messages`) and failed in 12–23ms with `agy bridge: a tool without a valid name is not supported` (`index.mjs:10494`, expects top-level `tool.name`). After `settings.json` / `applied.json` updated at `13:52:02`–`13:52:07`, the same cached session's next `/v1/chat/completions` call (same 19 tools, `xhigh`, `stream: true`) logged `ep: "/v1/chat/completions → /v1/messages"` with no 400, and synthetic probes with valid OpenAI tools (including `tool_search`, `strict`, `cache_control`, 19 tools, 90KB payload) all returned HTTP 200.
 - **Unverified detail**: Magpie does not persist raw inbound request bodies or the exact `relay` branch evaluation, so the exact transient trigger that disabled translation for those 3 calls before `13:52:02` was not directly observed.
 
+## 3. `agy 1.6.1` Long-MP4 `INVALID_ARGUMENT` & `VideoOptions` Windowing Workaround (2026-12-20)
+
+- **Symptom**: Sending a clean 4.5-min 720P Bilibili MP4 (`6.36 MB`, `h264 High L51`, `aac 44.1 kHz`, `ffmpeg -v error -f null -` `rc=0`, `moov` before `mdat`) to `POST /v1/messages` without windowing instructions failed after `60.5s` with `INVALID_ARGUMENT (code 400): Unable to process input: the file or media data is empty, corrupted, or malformed.`
+- **Controlled isolation**:
+  - `15s` `-c copy` slice → HTTP 200 (`24.0s`) and `75s` `-c copy` slice → HTTP 200 (`11.6s`).
+  - `180–275s` `-c copy` slice → HTTP 400 (`15.8s`), **and** cleanly re-encoded `180–275s` (`libx264 main L3.1 yuv420p` + `aac 24 kHz mono`) → still HTTP 400 (`21.3s`), ruling out Bilibili container quirks or file corruption.
+  - Same full untouched 720P MP4 prompted with explicit `VideoOptions(StartTime=..., EndTime=..., FPS=0.5/1, ContentLayers=['frames','audio'], MediaResolution='medium')` for `0–60s`, `180–240s`, and `240–272s` → all HTTP 200 (`12–14s`).
+- **Proven production pattern**: For videos longer than ~60–90s on `agy 1.6.1`, send **one fresh `/v1/messages` request per 60–65s window (5s overlap)** against the original untouched 720P MP4 with explicit `VideoOptions(StartTime, EndTime, FPS=1, ContentLayers=['frames','audio'], MediaResolution='medium')`. Verified end-to-end on two Bilibili episodes: 5/5 windows (272s) and 6/6 windows (314s), **11/11 HTTP 200** on the first attempt (`32–50s`/window), also avoiding multi-window context accumulation stalls (`google-antigravity/antigravity-cli#2094`).
+
 [[agentic-video-distill-cpa-route]] [[youshouldknow-bilibili-watch-ci]] [[magpie-auto-group-hermes-model-picker]]
