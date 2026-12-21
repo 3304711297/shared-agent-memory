@@ -73,6 +73,9 @@ git config --global 'https.https://github.com.proxy' http://127.0.0.1:3067
   `gh pr view --comments` — decisions live in threads, not titles.
 - Sweep for duplicates before creating anything:
   `gh pr list --search` / `gh issue list --search`.
+- **Bulk-merging dependabot PRs**: serial squash merges of same-ecosystem dependency PRs cause lockfile conflicts (`mergeable=CONFLICTING`, `mergeStateStatus=DIRTY`, `mergePullRequest: Pull Request has merge conflicts`) because every branch is cut from the same old base. Do NOT hand-resolve: dependabot auto-rebases its own branch when the base moves. Re-read `mergeable` after a short pause (`UNSTABLE` = rebase landed, checks re-running), confirm `gh pr checks` pass, then merge. The `update-branch` API returning 422 "There are no new commits on the base branch" means that auto-rebase has already happened — just retry the merge. If an `@dependabot rebase` comment receives no reaction/response for several minutes, fall back to `gh api -X PUT /repos/{owner}/{repo}/pulls/{n}/update-branch -f expected_head_sha=<sha>` to update the branch and retrigger checks cleanly.
+- **`gh api -f` silently turns GET into POST**: `gh api notifications -f all=true` sends a POST to `/notifications` and returns 404 (endpoint has no POST). Query params belong in the URL — `gh api '/notifications?all=true'` — or pair `-f` with `-X GET`. Cost of not knowing: a false "token lacks the notifications scope" conclusion.
+- **`gh run list --commit <short-sha>` can come back empty** even when a run exists for that revision (observed on freshly pushed commits). List with `-L 5 --json databaseId,headSha,status,conclusion` and filter `headSha[0:7]` yourself before concluding "no workflow applies"; then `gh run watch <id> --exit-status`.
 
 ## Verification
 
