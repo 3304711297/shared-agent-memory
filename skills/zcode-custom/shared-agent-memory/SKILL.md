@@ -254,4 +254,10 @@ python scripts/check_memory_layout.py --verbose  # 列出每个 junction 及其�
   2. **核对并升级技能**：根据 `associatedSkills` 检索上游 Git 仓库新提交/Release，同步更新本地 SKILL.md、references/ 子文档及参数说明（同时保留本地 Astra 中文触发词与环境铁律）；
   3. **台账与门禁收口**：同步推进 `skills-provenance.json`（确权与 watchStatus 绑定），跑通本地三门禁后推 main。
 
+## 核心规则与提交语言约定（自 SOUL.md 下沉沉淀）
+
+- **提交语言约定**：系统指令与记忆仓库（`shared-agent-memory`）的 commit message 必须使用 conventional English（如 `docs(memory): ...`、`fix(skills): ...`）；用户项目仓库默认使用结构化中文（`修复: xxx`、`完善: xxx`、`文档: xxx`）。
+- **核心文件全英文铁律**：`SOUL.md`、`USER.md`、`MEMORY.md` 必须严格使用英文编写与维护（对外回复仍遵循用户默认中文偏好）。
+- **技能生命周期三库分治**（细则见 `topics/skill-lifecycle-governance.md`）：① **发现** = `skill-plugin-resources.md` 按需检索（不自动安装）；② **准入** = 5 步评估 SOP + Step 0 查重；③ **维护** = `scripts/check_skill_drift.py` 逐技能比对（`github-commits-path` 永远不计为落后）。同步上游前检查漂移方向，不得覆盖本地增强（如中文强触发词、UI 消歧）或跟进上游缩小平台支持（如 `python-debugpy` 移除 `windows`）。任何技能增删改拒当轮同步更新 `capability-inventory.json` 与 `skills-provenance.json` 并推 `main`。
+
 
