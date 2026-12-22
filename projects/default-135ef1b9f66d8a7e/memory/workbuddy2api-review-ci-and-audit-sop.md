@@ -91,3 +91,6 @@ metadata:
    - **Tag 发布 `target_commitish` 403 坑（`1fe5699`）**：`push: tags: v*` 触发发版时，若向 `softprops/action-gh-release` 显式传 `target_commitish: ${{ github.sha }}` 且对应提交范围修改过 `.github/workflows/`，GitHub API 会因 `GITHUB_TOKEN` 缺少 `workflows: write` 返回 `403 Resource not accessible by integration`。规范：仅 `workflow_dispatch` 传入 `target_commitish`（`${{ github.event_name == 'workflow_dispatch' && github.sha || '' }}`），tag 推送留空。
    - **`windows-latest` Bash CRLF 防御（`3675381`）**：Bash `$(...)` 仅剥 `\n` 不剥 `\r`，`upstream-watch.yml` 全部 `get_issue()` 在 `printf` 前先执行 `out=${out//$'\r'/}`（并由 `tests/test_upstream_watch_contract.test.js` 锁定），防止 `gh --jq` 输出 `\r\n` 污染参数。
    - **`v0.5.0` 发布验证**：`715ded9` 推进版本后于 `1fe5699` 打标发布，[CI Run #49748594442](https://github.com/3304711297/workbuddy2api/actions/runs/49748594442) 与 [Release Run #49749787442](https://github.com/3304711297/workbuddy2api/actions/runs/49749787442)（6 项重复检查 `skipped`）均绿，NSIS 安装包已正式上线。
+4. **测试与 Tauri 增量打包约束**（自根 `MEMORY.md` 归档）：
+   - 逻辑改动要求 **TDD + mutation testing**。
+   - Tauri 更新构建不做刚性字节数基线校验，改用宽松下限 + exe 内 `index-*.js` 哈希核验；构建采用 ThinLTO + `codegen-units = 16` + 输入感知前端跳过以加速重编。

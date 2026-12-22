@@ -178,6 +178,9 @@ metadata:
 - **Git**: PortableGit 2.56.0.windows.2 (`D:\ai runtime\PortableGit`)
 - **uv**: 0.12.23 (`D:\ai runtime\uv`)
 - **gh CLI**: 2.102.0 (`D:\ai runtime\gh\bin`，已登录账号 `3304711297`，凭证在 keyring；配额 5000/hr)
+- **Rust / Cargo**: `CARGO_HOME=D:\ai runtime\cargo`（配置 `rsproxy` 稀疏镜像）。
+- **pnpm / Corepack**：经 corepack 管理；Corepack 默认自动切换至仓库 `packageManager` 钉定版本（切勿导出 `COREPACK_ENABLE_PROJECT_SPEC=0`，否则触发 `ERR_PNPM_BAD_PM_VERSION`）。pnpm 的 bash shim 含 `pwd -W` 补丁（防 MSYS 将 `/d` 改写为 `D:\d\...`），`corepack enable pnpm` 会覆盖该补丁。
+- **系统代理与客户端切换陷阱**：Windows 系统代理启用时（`ProxyEnable=1` 指向 `127.0.0.1:3067`），强杀 Karing/FlClash 会切断 Hermes 自身上游导致会话冻结；停止或切换代理客户端前需先执行 `karing://disconnect` 或将 `ProxyEnable` 置 `0`。
 - 环境变量：`UV_HTTP_TIMEOUT=300` 为用户级环境变量。
 - 缓存约定：`D:\ai runtime\_downloads` 用户会定期清空，暂存安装包/归档一律使用 `%TEMP%`。
 
