@@ -4,7 +4,7 @@ Create, clone, fork, configure, and manage GitHub repositories. Each section sho
 
 ## Prerequisites
 
-- Authenticated with GitHub (see `github-auth` skill)
+- Authenticated with GitHub (see `references/auth.md`)
 
 ### Setup
 
@@ -17,7 +17,7 @@ else
     if _hermes_env="${HERMES_HOME:-$HOME/.hermes}/.env"; [ -f "$_hermes_env" ] && grep -q "^GITHUB_TOKEN=" "$_hermes_env"; then
       GITHUB_TOKEN=$(grep "^GITHUB_TOKEN=" "$_hermes_env" | head -1 | cut -d= -f2 | tr -d '\n\r')
     elif grep -q "github.com" ~/.git-credentials 2>/dev/null; then
-      GITHUB_TOKEN=$(uv run python "${HERMES_HOME:-$HOME/.hermes}/skills/github/github-auth/scripts/git-credential-token.py")
+      GITHUB_TOKEN=$(uv run python "${HERMES_HOME:-$HOME/.hermes}/skills/software-development/github/scripts/git-credential-token.py")
     fi
   fi
 fi
@@ -345,6 +345,21 @@ for s in json.load(sys.stdin)['secrets']:
 Note: For secrets, `gh secret set` is dramatically simpler. If setting secrets is needed and `gh` isn't available, recommend installing it for just that operation.
 
 ## 8. Releases
+
+### Deciding whether a new release is needed — byte-level artifact verification
+
+When only dependencies or workflows changed since the last release, do not guess from `git log` or compare directly against artifacts on `main` (`main` is often a rolling channel pointing `downloadURL` to raw, while releases are stable pointing to `releases/latest` — their bytes differ naturally and cause false positives). Rebuild from the same channel and compare SHA-256 checksums instead:
+
+```bash
+SCRATCH="${HERMES_HOME:-$HOME/.hermes}/cache/scratch/verify"
+mkdir -p "$SCRATCH" && cd <repo> && git archive main | tar -x -C "$SCRATCH"
+cd "$SCRATCH" && node build.mjs --channel=stable && sha256sum *.user.js
+# Download the published release asset and compare
+gh release download <tag> -R <owner>/<repo> --pattern '*.user.js' --clobber
+sha256sum *.user.js
+```
+
+If checksums match, the artifact has zero changes and cutting a release is pointless. If they differ, check whether the delta is only version/timestamp metadata or real content changes. Remove the scratch directory when done.
 
 **With gh:**
 
