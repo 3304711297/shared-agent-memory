@@ -24,6 +24,6 @@ metadata:
 - 站内链接：docs/系统知识/安装系统时跳过硬件和TPM检测.md 的 firpe.cn 外链在 runner 上曾瞬时连接失败（本地 200），属偶发，重跑即绿。
 
 **Why:** 用户指定把该系列整理进 ysk（可单开分类或完善已有内容、必须提及出处）；BIOS与固件分类被选为落点，XMP 篇放内存超频分类并互链。
-**How to apply:** 后续该 UP 主出新集或用户要求补内容时，统一在当前会话通过 **magpie Antigravity 插件** 链路处理视频（支持时用 `video_analyze`，若桥接不支持 `video_url` 则用 `ffmpeg` 抽 `2x2` 接触表 + `vision_analyze`，不固定具体模型）；仅在纯视觉抽帧或生僻词存疑时按需辅助 Whisper，严禁盲目二次转录音频或调用已停用的 Google AI Studio API（详见 `agentic-video-distill` 与 `bilibili-content` 技能）（youshouldknow 仓库物理路径位于 `D:/ai coding/GitRepos/youshouldknow`）。
+**How to apply:** 后续该 UP 主出新集或用户要求补内容时，统一在当前会话通过 **magpie Antigravity 插件** 链路直调 `POST <magpie>/v1/messages` 处理视频（默认 `720P`，超限逐档降画质 `720P→480P→360P` 直至合适，**禁止未经用户明确允许自行改用 `vision_analyze` / 接触表替代原生 `video` 分析**，不固定具体模型）；仅在用户允许纯视觉抽帧或生僻词存疑时按需辅助 Whisper，严禁盲目二次转录音频或调用已停用的 Google AI Studio API（详见 `agentic-video-distill` 与 `bilibili-content` 技能）（youshouldknow 仓库物理路径位于 `D:/ai coding/GitRepos/youshouldknow`）。
 
 [[desktop-projects-tweak-youshouldknow]] [[cross-repo-coverage-audit]]
