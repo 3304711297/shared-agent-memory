@@ -18,12 +18,12 @@ metadata:
 
 1. **统一走当前会话插件原生视频处理指令，严禁盲目调用外部云端脚本**：
    - **痛点与反思**：早期设计的外部云端子脚本/后台代理路线（如 `agentic-video-cpa.py` / `distill_openrouter.py` 以及已废弃的 Google AI Studio 直连脚本 `distill.py`），不仅增加环境检查、跨进程传输与额外 Token 消耗，还引入鉴权与网络抖动故障点。
-   - **最新铁律（2026-12-20 实测修订）**：**统一走本机 Magpie `agy-cli` 原生视听链路（不固定具体模型）**。`agy-cli` 插件（`0.1.155+`）已原生支持 Gemini 音视频/PDF；Hermes 的 `video_analyze` 在 `magpie-anthropic` 下报 `video_url is not supported` 属 **Hermes 协议转换漏网**（非插件不支持）。因此**零改动首选直接调本机 Magpie 网关 `POST /v1/messages`（Anthropic `type: "video"` base64）或 `/v1/chat/completions`（OpenAI `video_url`）**；仅在非 Gemini、413 超体积或请求失败时回退 `ffmpeg` 抽 `2x2` 接触表走 `vision_analyze`（带内嵌字幕与 PPT 时可直接完整读取）。**勿为绕开 `video_analyze` 把 Hermes 主会话强切到 `providers.magpie`（OpenAI）**——Magpie 同步会改回且曾触发原样透传 400。Google AI Studio API 已彻底停用并从本技能与规范中移除。
+   - **最新铁律（2026-12-23 修订）**：**统一走本机 Magpie `agy-cli` 原生视听链路（不固定具体模型）**。`agy-cli` 插件（`0.1.155+`）已原生支持 Gemini 音视频/PDF；Hermes 的 `video_analyze` 在 `magpie-anthropic` 下报 `video_url is not supported` 属 **Hermes 协议转换漏网**（非插件不支持）。因此**零改动首选直接调本机 Magpie 网关 `POST /v1/messages`（Anthropic `type: "video"` base64）或 `/v1/chat/completions`（OpenAI `video_url`）**；B 站默认拉取 `720P`（`qn=64`），**若文件大小超过端点限制（如 `agy` 单请求 `24 MiB`，建议原始文件 `≤ 18 MiB`），必须逐档降低一档画质重新拉取（`720P qn=64` → `480P qn=32` → `360P qn=16`），直到大小合适为止**。**严禁未经用户明确允许自行使用 `vision_analyze`（如 `ffmpeg` 抽 `2x2` 接触表）替代原生 `video` 分析**——遇非 Gemini、降到最低画质仍超限或请求失败时，必须停下向用户说明原因并征求允许后再切换路线。**勿为绕开 `video_analyze` 把 Hermes 主会话强切到 `providers.magpie`（OpenAI）**——Magpie 同步会改回且曾触发原样透传 400。Google AI Studio API 已彻底停用并从本技能与规范中移除。
 2. **原生视听一体优先，模型支持音频时禁提字幕与二次转录（2026-12-20）**：
    - **底层机理**：Magpie `agy-cli` 下的 Gemini 模型声明 `inputs: ["text", "image", "video", "audio", "pdf"]`，经 `view_file`/`read_file` 原生上传 MP4 时在注意力层同时处理画面帧与内嵌音频轨；
    - **跳过字幕提取与 Whisper**：**只要当前模型支持音频输入，就不要调用 B 站字幕接口提取字幕，也不要执行 `ffmpeg` 提取 WAV + Whisper 二次转录**。**仅在音频与字幕不对应时才提取字幕**（例如无声/纯 BGM 视频却有字幕介绍视频内容）；
    - **Whisper 的精准适用场景（仅降级/存疑时）**：
-     - **纯视觉降级路**：当主模型不支持音视频输入、回退到抽帧拼图/接触表（`vision_analyze`）纯画面路线时，才结合 Whisper 补齐听觉轨道；
+     - **纯视觉降级路（须用户明确允许）**：仅当用户明确允许替代原生 `video` 分析并回退到抽帧拼图/接触表（`vision_analyze`）纯画面路线时，才结合 Whisper 补齐听觉轨道；
      - **生僻术语存疑**：原片背景音乐嘈杂、发音模糊或涉及极其特殊的专有硬件缩写需要文字逐字确认时，按需用 Whisper 交叉核对。
 
 ---
@@ -33,7 +33,7 @@ metadata:
 - 用户发送或指定本地视频文件路径（`.mp4`, `.mkv` 等）、B 站视频（BV 号/链接）或公开 YouTube URL；
 - 需要从视频中精准提取**屏幕画面证据**（如 UEFI/BIOS 菜单层级路径、拓扑结构图、代码 12 等设备管理器报错、性能跑分曲线）；
 - 需要将长视频/技术演讲高保真转化为 Markdown 学习笔记或供 `cangjie-distill` 提取方法论；
-- **执行原则**：绕开 Hermes `video_analyze` 协议转换漏洞，直调本机 Magpie `POST /v1/messages`（>~90s 按 60–65s `VideoOptions` 时间窗分段请求），仅纯视觉降级或生僻词存疑时按需辅助 Whisper。
+- **执行原则**：绕开 Hermes `video_analyze` 协议转换漏洞，直调本机 Magpie `POST /v1/messages`（超限先逐档降画质 `720P→480P→360P`；>~90s 按 60–65s `VideoOptions` 时间窗分段请求），**严禁未经用户明确允许自行用 `vision_analyze` 替代原生 `video` 分析**；仅在用户允许纯视觉降级或生僻词存疑时按需辅助 Whisper。
 
 ---
 
@@ -43,8 +43,8 @@ metadata:
 
 | 优先级 | 路线 | 适用条件 | 操作流程 / 命令 |
 |---|---|---|---|
-| **① 首选（默认）** | **本机 Magpie `agy-cli` 原生视听链路（直调网关）** | **默认必走**（当前 Gemini 模型，不固定具体模型） | 绕开 Hermes `video_analyze` bug，Python 直调 `POST <magpie>/v1/messages` 传 `type: "video"` base64（或 `/v1/chat/completions` 传 `video_url`）；仅失败/超限/非 Gemini 时回退 `2x2` 接触表 + `vision_analyze` |
-| ② 辅助 | **纯视觉抽帧 + Whisper 辅助补齐** | 仅在纯视觉模型（无音频能力）或生僻词疑难核对时 | 1. 接触表抽帧 `vision_analyze`<br>2. `ffmpeg` 提取音频 $\to$ `whisper` 文本补充 |
+| **① 首选（默认）** | **本机 Magpie `agy-cli` 原生视听链路（直调网关）** | **默认必走**（当前 Gemini 模型，不固定具体模型） | 绕开 Hermes `video_analyze` bug，Python 直调 `POST <magpie>/v1/messages` 传 `type: "video"` base64（或 `/v1/chat/completions` 传 `video_url`）；超限先逐档降画质 `720P→480P→360P`，仍受阻须征求用户允许 |
+| ② 辅助（须用户允许） | **纯视觉抽帧 + Whisper 辅助补齐** | **仅经用户明确允许**替代原生 `video` 分析时 | 1. 接触表抽帧 `vision_analyze`<br>2. `ffmpeg` 提取音频 $\to$ `whisper` 文本补充 |
 | ③ 备选 | **cpa 端点工具集路线** | 仅在当前主模型不支持视频输入（报「内容已被过滤」）或用户明确指定 cpa 时 | `python scripts/agentic-video-cpa.py <视频>` |
 | ④ 备选 | **OpenRouter 免费切片路线** | 用户显式指定 OpenRouter 渠道或配额告急时 | `python scripts/distill_openrouter.py <视频>` |
 
@@ -96,11 +96,11 @@ for st, et in windows:
 - Magpie 的 `internal/agent/hermes.go` 会把 Anthropic 原生模型（`agy-cli/gemini-*`）固定拆在 `providers.magpie-anthropic` 下，每次同步都会改回；
 - 且 `agy-cli` 因同时挂了 `@ai-sdk/openai-compatible` 生图模型，曾发生 3 次 `/v1/chat/completions` 未被翻译（`ep` 无 `→ /v1/messages`）而原样透传，触发 HTTP 400 `agy bridge: a tool without a valid name is not supported`（同 `yetone/magpie#7889`/`#7908` 类边界）。
 
-> **长视频避坑（2026-12-20 `agy 1.6.1` 实测）**：直接把 >2 分钟的 720P MP4 扔给 `/v1/messages`（不指定时间窗）会触发 `INVALID_ARGUMENT (code 400): Unable to process input: the file or media data is empty, corrupted, or malformed.`——且实测对问题时段重编码（`libx264 main 3.1 yuv420p` + `aac 24kHz mono`）同样 400，排除下载损坏与 B 站封装问题；而**对原始未重编码的 720P MP4 按 60–65s 重叠窗口（5s 重叠）每窗发一次独立 `/v1/messages` 请求**，在提示词中显式指定 `read_file` 的 `VideoOptions(StartTime=..., EndTime=..., FPS=1, ContentLayers=['frames','audio'], MediaResolution='medium')`，实测 `#83`（4:32，5/5 窗）与 `#84`（5:14，6/6 窗）**全部一次 HTTP 200**，同时避免多窗累积进同一会话引发 `#2094` 卡顿/缓存归零。若遇 413 体积闸或非 Gemini 模型拒绝（HTTP 400），再回退到 `ffmpeg` 抽 `2x2` 接触表走 `vision_analyze`；注意在 Hermes 修好上述协议转换前不要重试 `video_analyze` 工具本身。
+> **长视频避坑（2026-12-20 / 2026-12-23 实测）**：直接把 >2 分钟的 720P MP4 扔给 `/v1/messages`（不指定时间窗）会触发 `INVALID_ARGUMENT (code 400): Unable to process input: the file or media data is empty, corrupted, or malformed.`——且实测对问题时段重编码（`libx264 main 3.1 yuv420p` + `aac 24kHz mono`）同样 400，排除下载损坏与 B 站封装问题；而**对原始未重编码的合适体积 MP4 按 60–65s 重叠窗口（5s 重叠）每窗发一次独立 `/v1/messages` 请求**，在提示词中显式指定 `read_file` 的 `VideoOptions(StartTime=..., EndTime=..., FPS=1, ContentLayers=['frames','audio'], MediaResolution='medium')`，实测 `#83`（4:32，5/5 窗）与 `#84`（5:14，6/6 窗）**全部一次 HTTP 200**，同时避免多窗累积进同一会话引发 `#2094` 卡顿/缓存归零。另外 `BV1hgU6zBE99`（竖屏 `720×1280` 4:40）实测 `qn=64` 达 `37.53 MiB`（超 `24 MiB` 上限），**以后遇超限必须先逐档降一档画质重新拉取（`720P qn=64` → `480P qn=32` → `360P qn=16`）直至大小合适**；遇 413、降到最低档仍超限或非 Gemini 拒绝时，**严禁未经用户明确允许自行回退 `ffmpeg` 抽 `2x2` 接触表走 `vision_analyze`**，必须停下向用户说明原因并征求允许；注意在 Hermes 修好上述协议转换前不要重试 `video_analyze` 工具本身。
 
-**两层闸门，按顺序排查（2026-11-04 实测）**：
+**两层闸门，按顺序排查（2026-11-04 / 2026-12-23 实测）**：
 
-1. **体积闸（上游，不是网关配置）**：cpa/OpenRouter 类上游曾报 `413 request body size (N bytes) exceeds limit of 16777216 bytes`（16 MiB 硬限制，原文件须 **≤ 12.5 MB**；`agy 1.6.1` 单请求内联媒体上限为 **24 MiB / 25,165,824 B**，原文件宜 **≤ 18 MB**）。改 Hermes/网关的 50MB 上限**不生效**。12.9 MB 的 360p 片压到 6 MB 即可通过 16 MiB 闸。压法：`ffmpeg -i in.mp4 -c:v libx264 -preset veryfast -crf 32 -maxrate 110k -bufsize 220k -c:a aac -b:a 32k -ar 22050 -ac 1 out.mp4`。
+1. **体积闸（上游，不是网关配置）**：cpa/OpenRouter 类上游曾报 `413 request body size (N bytes) exceeds limit of 16777216 bytes`（16 MiB 硬限制，原文件须 **≤ 12.5 MB**；`agy 1.6.1` 单请求内联媒体上限为 **24 MiB / 25,165,824 B**，原文件宜 **≤ 18 MB**）。改 Hermes/网关的 50MB 上限**不生效**。**B 站片源超限时先逐档降低一档画质重新拉取（`720P qn=64` → `480P qn=32` → `360P qn=16`）直到大小合适**；仅对本地片源或已降至最低档仍超限时再说明并压码（`ffmpeg -i in.mp4 -c:v libx264 -preset veryfast -crf 32 -maxrate 110k -bufsize 220k -c:a aac -b:a 32k -ar 22050 -ac 1 out.mp4`）。
 2. **模态闸（主模型）**：体积过了仍回「当前模型不支持视频解析」——这时别再折腾编码，直接走下面的 cpa 路线。
 
 > ⚠️ **cpa 脚本里的 `Authorization: Bearer <key>` 在 terminal 输出里会被脱敏成 `***`**：用 `search_files` 或 `read_file` 看到 `***` 是 Hermes 的密钥脱敏，不是文件坏了、也不是占位符。**不要因此去改脚本**（改了反而破坏）；直接用 `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:18080/v1/models` 确认端点活着（返回 401 也算活着，说明鉴权生效），然后直接跑。
@@ -164,12 +164,12 @@ python scripts/distill_openrouter.py "<视频路径>" -o "<输出.md>"
 - **视频来源**：
   - 本地视频：确认为绝对路径（如 `D:/videos/uefi_test.mp4`）；
   - YouTube：确认为公开可访问链接（`https://youtu.be/...` 或 `https://www.youtube.com/watch?v=...`）；
-  - B 站视频：优先使用 `bilibili-content` **默认请求 `720P`（`qn=64`，无登录态 HTML5 最高直出 `1280×720`；禁止默认降到 `360P`）**，如需 `1080P` 再由用户提供登录态/本地片源（禁止未经授权读取浏览器 Cookie 或执行 `bili login`）；保存至本地 scratch 临时目录（如 `%LOCALAPPDATA%\hermes\cache\scratch\<BVID>.mp4`）。仅在超出端点体积上限时再按需压码/降档并说明。
+  - B 站视频：优先使用 `bilibili-content` **默认请求 `720P`（`qn=64`，无登录态 HTML5 最高直出 `1280×720`；禁止默认降到 `360P`）**，如需 `1080P` 再由用户提供登录态/本地片源（禁止未经授权读取浏览器 Cookie 或执行 `bili login`）；保存至本地 scratch 临时目录（如 `%LOCALAPPDATA%\hermes\cache\scratch\<BVID>.mp4`）。**若文件大小超过端点体积限制（如 `agy` `24 MiB`，建议原始文件 `≤ 18 MiB`），必须逐档降低一档画质重新拉取（`720P qn=64` → `480P qn=32` → `360P qn=16`），直到大小合适为止并记录实际档位与体积。**
 
 ### 2. 执行本机 Magpie `agy-cli` 原生视听分析（默认首选）
 统一走本机 Magpie `agy-cli` 插件链路（不固定具体 Gemini 模型），严禁擅自唤起外部云端子脚本或 Google AI Studio API：
 1. **原生视听一体分析（直调 Magpie `/v1/messages`）**：
-   因 Hermes 的 `video_analyze` 在 `magpie-anthropic` 下漏做 `video_url` → `video` 转换（必报 400），**直接按上文 Python 片段 `POST http://<magpie_addr>/v1/messages` 传 Anthropic `type: "video"` base64**（或 `/v1/chat/completions` 传 `video_url`）；短视频单发、>~90s 长视频按 `60–65s`（`5s` 重叠）每窗独立请求并显式指定 `VideoOptions(StartTime, EndTime, FPS=1, ContentLayers=['frames','audio'], MediaResolution='medium')`，同步提取画面+音频；**勿为绕开该 bug 把主会话强切到 `providers.magpie`（OpenAI）**。若非 Gemini、413 超限或分段仍失败，立即切至 `ffmpeg` 抽 `2x2` 接触表（`fps=1/12,scale=960:-1,tile=2x2`）并用 `vision_analyze` 逐批读取（自带字幕与 PPT 时一轮即可完整提取）。
+   因 Hermes 的 `video_analyze` 在 `magpie-anthropic` 下漏做 `video_url` → `video` 转换（必报 400），**直接按上文 Python 片段 `POST http://<magpie_addr>/v1/messages` 传 Anthropic `type: "video"` base64**（或 `/v1/chat/completions` 传 `video_url`）；短视频单发、>~90s 长视频按 `60–65s`（`5s` 重叠）每窗独立请求并显式指定 `VideoOptions(StartTime, EndTime, FPS=1, ContentLayers=['frames','audio'], MediaResolution='medium')`，同步提取画面+音频；**勿为绕开该 bug 把主会话强切到 `providers.magpie`（OpenAI）**。**禁止未经用户明确允许自行回退到 `ffmpeg` 抽 `2x2` 接触表走 `vision_analyze` 替代原生 `video` 分析**：遇超限先按 `720P→480P→360P` 逐档降画质重拉，若仍受阻、遇非 Gemini 或持续失败，必须停下向用户说明并征求允许。
    结构化提炼提示词须涵盖：核心大纲、菜单层级路径、报错事件码/APIC ID、确切键值与操作红线。
 2. **支持音频输入时跳过字幕提取与 Whisper**：
    只要目标模型支持音频输入（如 `agy-cli` Gemini 均含 `audio`），**直接跳过字幕提取与 Whisper 转录**。**仅在音频与字幕不对应时才提取字幕**（如无声视频却有字幕介绍内容）；仅在降级至纯视觉 `vision_analyze` 抽帧或遇生僻专有名词存疑时，才按需提取音频运行本地 Whisper（推荐 `small` 模型）交叉核对：
@@ -189,4 +189,4 @@ python scripts/distill_openrouter.py "<视频路径>" -o "<输出.md>"
 ## 批量场景的速率纪律（务必遵守）
 
 - **避免高并发刷爆工具配额**：批量分析多条视频时建议串行或低并发推进，并在失败重试之间留出退避间隔，跳过已产出的结果文件（`[ -f "$OUT" ] && continue`）。
-- **受限时及时换路**：同一视频直调 Magpie `/v1/messages` 失败或触发 413/非 Gemini 400 时，改用 `vision_analyze` 抽帧拼图路线（见 `bilibili-content` 技能第 4 节），不要重试已确认 400 的 `video_analyze` 或无限重试。
+- **受限时按规程降档或停下询问**：同一视频直调 Magpie `/v1/messages` 触发超体积时，先逐档降一档画质（`720P→480P→360P`）重新拉取直至合适；若仍失败或为非 Gemini 400，**禁止未经用户明确允许自行改用 `vision_analyze` 抽帧拼图替代原生 `video` 分析**，应停下说明阻塞并征求允许（不要重试已确认 400 的 `video_analyze` 或无限重试）。
