@@ -8,7 +8,7 @@ Browser asset baseline: Edge/Chrome automation expects 10 extensions in Default\
 §
 UI preference: user favors micro-interactions, a dark geek-IDE aesthetic, and live interactive HTML widgets embedded inline in chat.
 §
-GUI build workflow: user builds GUI/Tauri apps manually from the repo root (for workbuddy2api: Push-Location "<repo>"; try { npm run build:sidecar; if ($LASTEXITCODE -eq 0) { npm run tauri build -- --no-bundle } } finally { Pop-Location }, because beforeBuildCommand skips the sidecar and causes version/build_sha mismatch) and prefers a "Ready to build" notice once code changes finish rather than agent-run builds or workarounds.
+GUI build workflow: user builds GUI/Tauri apps manually from the repo root (for workbuddy2api: Push-Location "<repo>"; try { npm run tauri build -- --no-bundle } finally { Pop-Location }, since beforeBuildCommand runs npm run build:sidecar && npm run build as of commit 8c3ee0b) and prefers a "Ready to build" notice once code changes finish rather than agent-run builds or workarounds.
 §
 Workspace integrity: user keeps active build copies untouched during builds and authors upstream PRs/issues from separate clones or worktrees so original build copies stay aligned with upstream.
 §
