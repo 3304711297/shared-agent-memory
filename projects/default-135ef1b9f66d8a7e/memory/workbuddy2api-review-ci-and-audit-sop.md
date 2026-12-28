@@ -19,7 +19,7 @@ metadata:
 6. `npm test`（`node --test tests/*.test.js && vitest run`）
 
 ### 2. 操作禁忌
-- **绝不执行桌面打包**：禁止 `npm run tauri build` / `cargo tauri build`（由仓库主按需手动构建；仓库主手动构建须先跑 `npm run build:sidecar`，如 `Push-Location "<repo>"; try { npm run build:sidecar; if ($LASTEXITCODE -eq 0) { npm run tauri build -- --no-bundle } } finally { Pop-Location }`——`tauri.conf.json` 的 `beforeBuildCommand` 仅跑 `npm run build`，跳过 sidecar 会触发 `confirm_kernel_started()` 版本/`build_sha` 不一致拒启）。
+- **绝不执行桌面打包**：禁止 `npm run tauri build` / `cargo tauri build`（由仓库主按需手动构建；自 `8c3ee0b` 起 `tauri.conf.json` 的 `beforeBuildCommand` 已改为 `npm run build:sidecar && npm run build`，直接运行 `Push-Location "<repo>"; try { npm run tauri build -- --no-bundle } finally { Pop-Location }` 即可保证主程序与边车版本/`build_sha` 一致）。
 - **绝不干扰运行中反代**：禁止 kill 运行中的 proxy 进程或占用 `8787` 端口。
 - **WIP 隔离暂存**：提交前先检查工作区是否有用户未提交 WIP；仅对目标文件执行 `git add -- <paths>`，禁止 `git add -A` / `git commit -a` 混入或回滚他人改动。
 - **前端重构成型状态**：Svelte 5 + TypeScript + Vitest 重构及 `HideToTray` WebView 销毁重建已合流 `main`，对应设计与实施计划已归档至 `docs/superpowers/specs/2026-12-06-frontend-redesign-design.md` 与 `docs/superpowers/plans/2026-12-06-frontend-redesign-plan.md`（提交 `3cd8087`）。
