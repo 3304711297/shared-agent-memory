@@ -1,8 +1,8 @@
 ---
 name: bilibili-great-together-project
 description: make-bilibili-great-together：B 站双形态（userscript+MV3 扩展）monorepo 接手
-  SukkaW 脚本；Plan 1-5 + P2 收尾 + Issue#1 真机实测全部完成，v0.3.0 已发版，
-  main@6ecf235；当前序列=②全自动发版设计已呈现待批准 → ③待办池 → ④发 0.3.1（全自动首跑验证）
+  SukkaW 脚本；已上线自动发版与 upstream-watch，2026-12-28 完成上游 aa58317（PR #50）
+  移植并发布 v0.4.5（关闭 Issue #88）
 metadata:
   node_type: memory
   type: project
@@ -276,3 +276,17 @@ AbortController 穿透 fetchLike / userscript 纯函数覆盖评估（拦截点/
 - **残留分支收口**：远端 `plan5-polish` 验证为 `main` 祖先且零 diff，按惯例远端+本地双删；dependabot 远端 tracking 经 prune 清理。远端现仅 `main`，本地亦仅 `main`。
 - **v0.3.6 发版**（`e51bbec`，三处版本号 patch bump，无功能改动）：Version Release 全绿，tag `v0.3.6` + 双资产（extension.zip / .user.js）正常；此前最新为 v0.3.5（09-05）。
 - 收尾：0 open Issue、0 open PR，本地与远端同步。
+
+## 2026-12-28 上游 aa58317（PR #50）同步与 v0.4.5 发版 ✓（main@2a50cf6，CI/Release 全绿）
+
+- **前序基线**：`v0.4.3`（`5c4c757`，Issue #69，P2P 重定向识别与阻断）、`v0.4.4`（`d07bb30`，Issue #77，非 Akamai 强制 `redirect: 'manual'` 与连字符镜像正则）、Issue #78（`34db88d`/`0b4ab0a` 为未移植的 `defuse-storage`，直接关闭）。
+- **本次移植（`2a50cf6`，关闭 Issue #88）**：
+  - `packages/core/src/types.ts` / `engine/hooks.ts` / `engine/scheduler.ts`：新增 `onFetch` 接管钩子（在 `onBeforeFetch` 后执行，返回 Promise 时跳过 `onResponse`，同步异常吞错回落）；`$fetch` 绑定 `unsafeWindow`，`onResponse` 收到改写后的 `fetchArgs`。
+  - `packages/core/src/utils/get-cdn-url.ts`：`createCDNUtil` 引入 `MediaOutcome` 枚举、飞行计数（`beginFlight`/`endFlight`）、单调 `noteBytes`、`NETWORK_DOWN_MS`（3s）断网误冷却守卫、按 `fileKey`（404/410）或签名 `href`（401/403，60s）排除与指数退避冷却（412/429/503、408/5xx、网络/连接失败）；新增 `resolveMediaUrl`/`getFailoverUrl`，`onXhrOpen` 共享冷却状态。
+  - `packages/core/src/modules/no-p2p.ts`：迁至 `onFetch` + `fetchMedia` 统一处理 P2P 重定向（含 `opaqueredirect`）、网络/CORS 错误、慢超时（>3s）deferred failure 重放与可重试 HTTP 状态；全部返回 HTTP 错误时保留最后一份错误响应；非 GET/带请求体与非媒体 URL（如 `live-bvc`）保持原路径。
+  - **不适用**：上游 `thread-ripper/engine.ts` 与 `src/core/player` 的 `onXhrSend`/`serveDirect` 合成 XHR 响应器（本仓未移植）。
+- **已验证踩坑**：
+  - 本仓 ESLint 扁平配置启用了 `no-redeclare`，`const X` + `type X` 声明合并与 TS 函数重载均会报错；应改用 `enum` 或单签名 + 显式兜底（`mcdn_upgcxcode_urls` 分支已补 `FALLBACK_CDN_HOST` 兜底修复 TS2322）。
+  - 向 `MakeBilibiliGreatTogetherHook` 新增钩子（如 `onFetch`）时，需同步更新直接调用 `mod.any(...)` 的单测 mock（`packages/core/tests/stats-instrument.test.ts`）。
+  - `packages/core/tsconfig.json` 存在 3 处既有 `TS7006`（`tests/modules.test.ts`），正式门禁以 `pnpm lint && pnpm test && pnpm build` 为准；Windows 本地复核 `version-release.yml` 的 `// @version <ver>$` 时需先 `tr -d '\r'`。
+- **验证与发版**：本地全绿（core 24 文件 / 149 用例，userscript 4 文件 / 21 用例）；远端 CI `#52262359229` 与 Version Release `#52262359170` 全绿，已发布 `v0.4.5`（含 `.user.js` 与 extension `.zip`），Issue #88 已评论关闭。
