@@ -51,5 +51,18 @@ Verified against locally installed WorkBuddy CN `5.13.2` and WorkBuddy AI Intl `
 - **Upstream watch #71 closeout (`50d21b8`)**: Adopted `misakano` `06bb658c` TPS burst guard (`tps_duration_ms()`) and `maiphucgiang` `33cf6e5e` non-string non-null `reasoning` passthrough (`11101`); Issue #71 auto-closed by `Upstream Watch`.
 - **Desktop import freshness**: `%USERPROFILE%\.workbuddy\auth\workbuddy-desktop.info` can lag behind a newer OAuth login saved in `accounts.json`. `accounts_import_desktop` selects the freshest candidate per UID by `(lastRefreshTime, expiresAt)` and refuses to overwrite an existing healthy (no `invalidReason`) session with an equal-or-older file.
 
-**Why:** Upstream 5.13.x silently broke legacy SDK discovery (`RC=1` -> `12153`), split CN/Intl SDKs into incompatible 3-arg vs 5-arg variants, enforced 3 conversation headers on `www.workbuddy.ai` (`400/11128`), and shipped `$wbEncrypted` auth files on non-`C:` installs whose decryption errors were masked behind plaintext legacy `.info`.
-**How to apply:** Keep CN/Intl SDK paths, variants, and caches strictly separated; keep `beforeBuildCommand` chained with `build:sidecar`; keep `cache_retention` and `extra_vars`/`harnessMetadata` un-injected; leave `device_token_intl` and `session_heartbeat` opt-in (default `false`).
+## 4. Model Endpoint Asymmetry & `v0.6.1` Region-Isolated Probe (`acc655e`, `8c29d4b`)
+
+- **Live model-catalog endpoint asymmetry (2026-12-28)**:
+  - CN account: `https://copilot.tencent.com/v2/enterprises/personal/models` returns `200` (41 models); `https://www.codebuddy.ai/v3/config` returns `401`.
+  - Intl account: `https://www.workbuddy.ai/v3/config` and `https://www.codebuddy.ai/v3/config` return `200` (42 models); `https://www.workbuddy.ai/v2/enterprises/personal/models` returns `404`.
+- **Region-isolated connectivity probe & manual model picker (`v0.6.1`)**:
+  - `shared.rs` adds `AccountRegion`, `account_region_of`, `account_display_label`, and `select_account_for_region` (skips `disabled`, `invalidReason`, and un-decrypted `$wbEncrypted`; prefers unexpired then active UID).
+  - `models_fetch_all(region)` keeps `None` behavior unchanged for `ModelsView`; explicit `cn`/`intl` queries only the matching region's working endpoint and reads `model_availability` for the target UID.
+  - `proxy_test_chat(port, model, protocol, region)` rejects empty model (no `glm-5.3-flash` fallback), sends `X-WorkBuddy-Account`, and fails closed if response header `X-WorkBuddy-Active-Account` belongs to the opposite region (prevents false green on Fail-Open fallback).
+  - `OverviewView` defaults probe model to unselected (`""`) with a collapsed manual-expand dropdown (lazy per-region fetch, search, Escape/outside-click close, clear button) and `cn`/`intl` switcher (resets model on switch; disables probe when region lacks usable accounts; styles `.seg-tab[aria-pressed="true"]`).
+  - `README.md` synced (5.13.x dual-channel, env vars, `device_token_intl`/`session_heartbeat`, `beforeBuildCommand`, Axum/Tokio); `docs/FRONTEND-SPEC.md` marked archived.
+  - Released as `v0.6.1` (CI `#52288033354` green; Release `#52288631602` green with 6 duplicate checks skipped).
+
+**Why:** Upstream 5.13.x silently broke legacy SDK discovery (`RC=1` -> `12153`), split CN/Intl SDKs into incompatible 3-arg vs 5-arg variants, enforced 3 conversation headers on `www.workbuddy.ai` (`400/11128`), shipped `$wbEncrypted` auth files on non-`C:` installs whose decryption errors were masked behind plaintext legacy `.info`, and exposed asymmetric model-catalog endpoints where unpinned probes could silently hit the wrong region.
+**How to apply:** Keep CN/Intl SDK paths, variants, caches, and model-catalog/probe routes strictly separated; keep `beforeBuildCommand` chained with `build:sidecar`; keep `cache_retention` and `extra_vars`/`harnessMetadata` un-injected; leave `device_token_intl` and `session_heartbeat` opt-in (default `false`).
