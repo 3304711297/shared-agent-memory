@@ -94,3 +94,13 @@ metadata:
 4. **测试与 Tauri 增量打包约束**（自根 `MEMORY.md` 归档）：
    - 逻辑改动要求 **TDD + mutation testing**。
    - Tauri 更新构建不做刚性字节数基线校验，改用宽松下限 + exe 内 `index-*.js` 哈希核验；构建采用 ThinLTO + `codegen-units = 16` + 输入感知前端跳过以加速重编。
+
+---
+
+## 六、2027-01-02 `baiyea` / `renp666` 全量吸收与 CI 踩坑
+
+1. **许可边界红线**：`baiyea/workbuddy2api-ui` 内置 `extensions/third_party/relaykit/`（`QuantumNous/new-api`）为 **AGPLv3**（含 Section 7(b) UI 页脚强制署名）；仅可参考协议语义在 Safe Rust 独立重写，严禁拷贝源码。`renp666/workbuddy2api-ui-me` `0016`（`dsml.go`）明确注明 MIT 移植自 `linguo2625469/workbuddy2api-panel`；`deploy/raccoon2api/` 含非商用限制且旁路多通道与本仓无关。
+2. **复用 `wb2a-atrest` 哈希避免 `Cargo.lock` 漂移**：`wb2a-kernel` 未直接依赖 `sha2`，新增 `wb2a_atrest::{sha256_bytes, sha256_hex8}` 即可在不改 `Cargo.toml`/`Cargo.lock` 的前提下生成令牌指纹与确定性 `X-Conversation-ID`。
+3. **CI Clippy 版本差异**：GitHub `windows-latest` runner Rust `1.101.0` 比本机 `1.99.0` 更严格，对 `if ... { return false; } true` 报 `clippy::needless_bool`（`daae5f6` 修复 `is_waf_block`）。
+4. **Windows NTFS 同 tick 等长覆写缓存陷阱**：单测连续写入等字节长度的 `accounts.json`（如 `cn-a`/`intl-a` ↔ `cn-b`/`intl-b`）可能落在同一 NTFS mtime tick 内导致 `(modified_ns, len)` 未变；测试切池后应显式调用 `cred.read_all_accounts(true)`。
+5. **验收基线**：`2778a59`（[Upstream Watch #53280370590](https://github.com/3304711297/workbuddy2api/actions/runs/53280370590) success）→ `daae5f6`（[CI #53280645340](https://github.com/3304711297/workbuddy2api/actions/runs/53280645340) success，Rust 371 / Node 157 / Vitest 23 files 114 tests 全绿）。
