@@ -104,3 +104,26 @@ metadata:
 3. **CI Clippy 版本差异**：GitHub `windows-latest` runner Rust `1.101.0` 比本机 `1.99.0` 更严格，对 `if ... { return false; } true` 报 `clippy::needless_bool`（`daae5f6` 修复 `is_waf_block`）。
 4. **Windows NTFS 同 tick 等长覆写缓存陷阱**：单测连续写入等字节长度的 `accounts.json`（如 `cn-a`/`intl-a` ↔ `cn-b`/`intl-b`）可能落在同一 NTFS mtime tick 内导致 `(modified_ns, len)` 未变；测试切池后应显式调用 `cred.read_all_accounts(true)`。
 5. **验收基线**：`2778a59`（[Upstream Watch #53280370590](https://github.com/3304711297/workbuddy2api/actions/runs/53280370590) success）→ `daae5f6`（[CI #53280645340](https://github.com/3304711297/workbuddy2api/actions/runs/53280645340) success，Rust 371 / Node 157 / Vitest 23 files 114 tests 全绿）。
+
+---
+
+## 七、2027-01-02 `L0NE-6/WorkBuddy-Daily` / `88lin/workbuddy-auto-signin` 看门与首轮吸收（`9e30edd`）
+
+1. **看门入列与许可红线**：
+   - `L0NE-6/WorkBuddy-Daily`（基线 `c5e03d43`，v75，MIT `Copyright (c) 2026 L0NE-6`，附 `NOTICE.md` 使用边界声明不改变 MIT 代码权利）；**严禁引入**其脚本中广泛使用的 `verify=False` / `ssl.CERT_NONE` 关闭 TLS 校验反模式。
+   - `88lin/workbuddy-auto-signin`（基线 `66818ae5`，v1.9.0，MIT `Copyright (c) 2026 88lin`，零第三方依赖）；排除无关第三方 `qoder_signin.py` 与赞助商文案。
+   - 已登记至 `tools/upstream-sources.json`（活跃看门总计 22 项）与 `THIRD_PARTY_NOTICES.md` §5 / §8.3 / §8.4。
+2. **首轮已落地项（`9e30edd`，Safe Rust 独立重写）**：
+   - 签到 `code=10001` 四语义拆分（`400` 企业拒签 → `enterprise_not_supported` / 批签 `skipped_enterprise`、`429`「请求处理中」回查、`500`「稍后重试」→ `retryable`、锚定正则或回读确认 `already_claimed`，拒绝 `"已签到失败"`）；`401/403` 优先于业务码；`credit` 为 `0`/缺失时回退累加 `daily_credit + bonus_credit`。
+   - `11140` 扫描 `displayTips` 并先排除限流词，再匹配扩展中英文受限词表（保留 `request illegal` 现行 `Content` 语义）。
+   - `wb2a-atrest`：`InstallLocation` + `DisplayIcon` 双字段提取去重（修复失效目录遮蔽）、读取 `<base>/activation.record`（`WB-ACTIVATION-1`）优先定位激活版本目录、`run_helper` 剥离全部继承 `NODE_*`/`ELECTRON_*`/`WORKBUDDY_*` 并容忍启动前缀日志行。
+   - `src-tauri` 桌面导入补齐迁移后 `workbuddy-desktop-ai.info` 路径（`~/.workbuddy/auth/` 与 `%LOCALAPPDATA%/CodeBuddyExtension/Data/Public/auth/`）并重试 Windows 瞬时文件锁（`PermissionDenied` / error `32`）。
+3. **遗留待办（留待真实样本 / 按需后续评估）**：
+   - `account.type` 为 `ultimate` / `exclusive` / `enterprise` 时签到路径省略 `X-Enterprise-Id` / `X-Tenant-Id`（`88lin` issue #17，避免 `10001` 企业拒签；先在真实样本核验，不盲改聊天头）。
+   - `request illegal` 在 `L0NE-6` 归为账号受限而本仓归为 `Content`，调整前需真实样本与单测核查。
+   - 企业账号用量端点 `/v2/billing/meter/get-enterprise-user-usage`（404 回退无 `/v2`，仅凭显式 `enterpriseId`/`enterprise_id`，`limit_num = -1` 表示不限量）。
+   - 积分到期批次明细 `/billing/meter/get-user-resource`（区分 `CapacityType=4` 月包清零与 `CapacityType=1` 赠送 30 天到期）。
+   - 国际版 5.8.4 `chat_headers` 对照（`X-Agent-*`、`X-Root-Request-ID`、`traceparent`、`b3`/`X-B3-*`、`X-CodeBuddy-Request`，且不发恒定 `X-Session-ID`）、CN 刷新 48-bit 时间戳 `X-Request-ID`、离线 `doctor` 自检面板与 `streak.makeup_dates`（「已补签」而非「待补签」）语义备忘。
+4. **工程坑位与验收基线**：
+   - **坑位**：在仓库根以外执行 `cargo test --manifest-path` 会跳过 `.cargo/config.toml` 的 `target-dir = "src-tauri/target"`，在仓库根生成未跟踪的 `target/`；应 `cd` 进仓库根运行 Cargo 命令。
+   - **验收**：`9e30edd`（[Upstream Watch #53283719036](https://github.com/3304711297/workbuddy2api/actions/runs/53283719036) success 24s、[CI #53283719081](https://github.com/3304711297/workbuddy2api/actions/runs/53283719081) success：Frontend 54s / Rust 2m42s；本地 Rust `375/375`、Node `157/157`、Vitest `23 files / 114 passed`）。待用户手动 `npm run tauri build -- --no-bundle` 构建桌面端。
